@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict"),v=require("../vault.js");
+(async()=>{const p="test-only-strong-phrase",s=JSON.stringify({version:1,records:[{source:"Δοκιμή",value:65}]});
+const a=await v.seal(s,p),b=await v.seal(s,p);
+assert.equal(await v.open(a,p),s);console.log("PASS UTF-8 roundtrip");
+assert.notEqual(a,b);console.log("PASS random salt/IV");
+await assert.rejects(v.open(a,"wrong-password-123"));console.log("PASS wrong password");
+const x=JSON.parse(a);x.ciphertext=(x.ciphertext[0]==="a"?"b":"a")+x.ciphertext.slice(1);
+await assert.rejects(v.open(JSON.stringify(x),p));console.log("PASS tamper detection");
+await assert.rejects(v.seal(s,"short"));console.log("PASS short password");
+await assert.rejects(v.open('{"format":"wrong"}',p));console.log("PASS format rejection");
+assert.ok(!a.includes("Δοκιμή"));console.log("PASS no plaintext source");
+})().catch(e=>{console.error(e);process.exitCode=1;});
