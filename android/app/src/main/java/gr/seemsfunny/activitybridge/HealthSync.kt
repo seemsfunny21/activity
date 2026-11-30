@@ -56,12 +56,17 @@ object HealthReader {
 object PrivateStore {
     private fun file(context: Context) = AtomicFile(File(context.filesDir, "activity-private-v1.json"))
     private fun key(r: JSONObject) = JSONArray().put(r.getString("source")).put(r.getString("type")).put(r.getString("id")).toString()
+    private fun prefs(context: Context)=context.getSharedPreferences("activity-sync-control",Context.MODE_PRIVATE)
+    @Synchronized fun generation(context:Context)=prefs(context).getLong("generation",0L)
+    @Synchronized fun enabled(context:Context)=prefs(context).getBoolean("enabled",false)
+    @Synchronized fun setEnabled(context:Context,value:Boolean){val p=prefs(context);check(p.edit().putBoolean("enabled",value).putLong("generation",generation(context)+1).commit())}
     @Synchronized fun snapshot(context: Context): JSONObject {
         val f=file(context)
         return if(f.baseFile.exists() || File(f.baseFile.path+".bak").exists()) JSONObject(f.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
         else JSONObject().put("version",1).put("records",JSONArray())
     }
-    @Synchronized fun merge(context: Context, incoming: JSONArray): JSONObject {
+    @Synchronized fun merge(context: Context, incoming: JSONArray, expectedGeneration:Long, background:Boolean=false): JSONObject {
+        check(generation(context)==expectedGeneration && (!background || enabled(context))) {"Sync was cancelled or history cleared"}
         val records=snapshot(context).getJSONArray("records")
         val map=LinkedHashMap<String,JSONObject>()
         for (arr in listOf(records,incoming)) for (i in 0 until arr.length()) {
@@ -76,16 +81,18 @@ object PrivateStore {
         catch(e:Exception){f.failWrite(stream);throw e}
         return result
     }
-    @Synchronized fun clear(context:Context){file(context).delete()}
+    @Synchronized fun clear(context:Context){setEnabled(context,false);file(context).delete()}
 }
 class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
         return try {
             if(HealthConnectClient.getSdkStatus(applicationContext)!=HealthConnectClient.SDK_AVAILABLE) return Result.failure()
+            if(!PrivateStore.enabled(applicationContext))return Result.success()
+            val generation=PrivateStore.generation(applicationContext)
             val hc=HealthConnectClient.getOrCreate(applicationContext)
             if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
             val rows=HealthReader.collect(hc,7)
-            PrivateStore.merge(applicationContext,rows)
+            PrivateStore.merge(applicationContext,rows,generation,true)
             Result.success()
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:SecurityException){Result.failure()}
