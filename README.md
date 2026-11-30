@@ -15,7 +15,7 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ### Android / Health Connect
 
-- Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, and active calories.
+- Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
 - Manual sync for the latest 7 or 30 days.
 - Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
 - Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
@@ -31,9 +31,11 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ### Cycling
 
-- A private heart-rate comparison is available by entering a ride's start and end times and selecting the heart-rate source.
-- This is a manual interval comparison. There is no automatic Strava OAuth/import or ride matching.
-- The Android Health Connect reader does not currently import cycling distance or exercise sessions. Apple Health XML / JSON may contain cycling distance when the source export provides it.
+- Health Connect Biking sessions are imported locally when the source app publishes them. The Activity dashboard lists those sessions and can fill the ride interval automatically.
+- Heart-rate samples are matched to the selected ride interval using a separately selected source (for example, GloryFit). Manual start/end entry remains available as a fallback.
+- To connect Strava on Android: Strava → You → Settings → Manage Apps and Devices → Health Connect, then enable the connection and grant the relevant permissions. Strava documents syncing GPS activity time, distance, and calories to Health Connect. Activity still depends on Health Connect exposing a Biking session and associated distance records for that activity.
+- Only Biking sessions are classified as cycling; walking/running are not included. No exercise GPS route is read. There is no direct Strava OAuth/API connection and no health data is sent to Voltes or shared Supabase.
+- Apple Health XML / JSON may contain cycling distance when the source export provides it; Apple Health import remains file-based.
 
 ## Watch compatibility
 
