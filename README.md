@@ -52,6 +52,7 @@ node --check core.js
 node --check adapters.js
 node --check sw.js
 node --check vault.js
+node tests/index-syntax.test.cjs
 gradle -p android :app:assembleDebug --no-daemon
 ```
 
