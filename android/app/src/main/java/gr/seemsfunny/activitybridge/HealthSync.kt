@@ -1,0 +1,94 @@
+package gr.seemsfunny.activitybridge
+
+import android.content.Context
+import android.util.AtomicFile
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.*
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.Duration
+import java.time.format.DateTimeFormatterBuilder
+import java.io.File
+
+object HealthReader {
+    val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class)
+    private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
+
+    private suspend inline fun <reified T : Record> read(hc: HealthConnectClient, filter: TimeRangeFilter, consume: (T) -> Unit) {
+        var token: String? = null
+        do {
+            val result = hc.readRecords(ReadRecordsRequest(T::class, timeRangeFilter = filter, pageToken = token))
+            result.records.forEach(consume)
+            val next = result.pageToken?.takeIf { it.isNotBlank() }
+            if (next != null && next == token) error("Repeated page token")
+            token = next
+        } while (token != null)
+    }
+
+    suspend fun collect(hc: HealthConnectClient, days: Long): JSONArray {
+        val granted = hc.permissionController.getGrantedPermissions()
+        require(granted.intersect(permissions).isNotEmpty())
+                val end = Instant.now()
+                val filter = TimeRangeFilter.between(end.minus(Duration.ofDays(days)), end)
+                val result = JSONArray()
+                val formatter = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
+                fun add(record: Record, type: String, start: Instant, finish: Instant, value: Double, suffix: String = "") {
+                    val source = "Health Connect/" + record.metadata.dataOrigin.packageName
+                    result.put(JSONObject().put("source", source).put("type", type).put("start", formatter.format(start)).put("end", formatter.format(finish)).put("value", value).put("id", record.metadata.id + suffix))
+                }
+                if (HealthPermission.getReadPermission(StepsRecord::class) in granted) read<StepsRecord>(hc, filter) { add(it,"steps",it.startTime,it.endTime,it.count.toDouble()) }
+                if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) read<HeartRateRecord>(hc, filter) { r -> r.samples.forEachIndexed { index, s -> add(r,"heart_rate",s.time,s.time,s.beatsPerMinute.toDouble(),":"+index) } }
+                if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) read<RestingHeartRateRecord>(hc, filter) { add(it,"resting_heart_rate",it.time,it.time,it.beatsPerMinute.toDouble()) }
+                if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) read<OxygenSaturationRecord>(hc, filter) { add(it,"spo2",it.time,it.time,it.percentage.value) }
+                if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) read<SleepSessionRecord>(hc, filter) { add(it,"sleep",it.startTime,it.endTime,Duration.between(it.startTime,it.endTime).toMillis()/60000.0) }
+                if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) read<ActiveCaloriesBurnedRecord>(hc, filter) { add(it,"active_calories",it.startTime,it.endTime,it.energy.inKilocalories) }
+
+        require(result.length() <= 250000)
+        return result
+    }
+}
+object PrivateStore {
+    private fun file(context: Context) = AtomicFile(File(context.filesDir, "activity-private-v1.json"))
+    private fun key(r: JSONObject) = JSONArray().put(r.getString("source")).put(r.getString("type")).put(r.getString("id")).toString()
+    @Synchronized fun snapshot(context: Context): JSONObject {
+        val f=file(context)
+        return if(f.baseFile.exists() || File(f.baseFile.path+".bak").exists()) JSONObject(f.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        else JSONObject().put("version",1).put("records",JSONArray())
+    }
+    @Synchronized fun merge(context: Context, incoming: JSONArray): JSONObject {
+        val records=snapshot(context).getJSONArray("records")
+        val map=LinkedHashMap<String,JSONObject>()
+        for (arr in listOf(records,incoming)) for (i in 0 until arr.length()) {
+            val r=arr.getJSONObject(i);map[key(r)]=r
+        }
+        require(map.size <= 250000)
+        val merged=JSONArray();map.values.forEach { merged.put(it) }
+        val result=JSONObject().put("version",1).put("records",merged).put("lastSync",Instant.now().toString())
+        val f=file(context)
+        val stream=f.startWrite()
+        try {stream.write(result.toString().toByteArray(Charsets.UTF_8));f.finishWrite(stream)}
+        catch(e:Exception){f.failWrite(stream);throw e}
+        return result
+    }
+    @Synchronized fun clear(context:Context){file(context).delete()}
+}
+class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
+    override suspend fun doWork(): Result {
+        return try {
+            if(HealthConnectClient.getSdkStatus(applicationContext)!=HealthConnectClient.SDK_AVAILABLE) return Result.failure()
+            val hc=HealthConnectClient.getOrCreate(applicationContext)
+            if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
+            val rows=HealthReader.collect(hc,7)
+            PrivateStore.merge(applicationContext,rows)
+            Result.success()
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:SecurityException){Result.failure()}
+        catch(e:Exception){if(runAttemptCount<3)Result.retry() else Result.failure()}
+    }
+}
