@@ -11,4 +11,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.webkit:webkit:1.12.1")
 }
+
+val copyDashboard by tasks.registering(Sync::class) {
+    from(rootProject.projectDir.parentFile) { include("index.html","core.js","adapters.js","vault.js","manifest.webmanifest","icon.svg","sw.js") }
+    into(layout.buildDirectory.dir("generated/activityDashboard"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/activityDashboard"))
+tasks.named("preBuild").configure { dependsOn(copyDashboard) }
