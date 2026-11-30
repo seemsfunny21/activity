@@ -1,4 +1,4 @@
-const CACHE = "activity-shell-v4";
+const CACHE = "activity-shell-v5";
 const ROOT = new URL("./", self.location.href);
 const paths = ["./","index.html","core.js","adapters.js","vault.js","manifest.webmanifest","icon.svg"];
 const urls = paths.map(p=>new URL(p,ROOT).href);
