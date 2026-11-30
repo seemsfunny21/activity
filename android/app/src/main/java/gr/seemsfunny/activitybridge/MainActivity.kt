@@ -7,6 +7,16 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.work.*
+import java.util.concurrent.TimeUnit
+import java.time.ZonedDateTime
+import java.time.ZoneId
+import android.app.AlertDialog
+import android.widget.EditText
+import android.text.InputType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
@@ -24,7 +34,7 @@ class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Εξάγει αρχείο JSON στη θέση που επιλέγεις. Δεν έχει πρόσβαση στο διαδίκτυο. Μπορείς να ανακαλέσεις τις άδειες στις ρυθμίσεις Health Connect. Το αρχείο περιέχει προσωπικά δεδομένα."
+            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Αποθηκεύει ιδιωτικό ιστορικό στη συσκευή και εξάγει κρυπτογραφημένο αντίγραφο στη θέση που επιλέγεις. Δεν έχει πρόσβαση στο διαδίκτυο. Μπορείς να ανακαλέσεις τις άδειες στις ρυθμίσεις Health Connect. Το αρχείο περιέχει προσωπικά δεδομένα."
             setPadding(32,32,32,32)
         })
     }
@@ -38,7 +48,11 @@ class MainActivity : ComponentActivity() {
     private val requestPermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         status.text = "Επιτράπηκαν " + granted.intersect(permissions).size + " από " + permissions.size + " τύπους μετρήσεων."
     }
-    private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        if(backgroundPermission in granted) scheduleSync() else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
+    }
+    private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val data = pending
         pending = null
         if (uri == null || data == null) { status.text = "Δεν αποθηκεύτηκε αρχείο."; return@registerForActivityResult }
@@ -47,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(data.toByteArray(Charsets.UTF_8)) } ?: error("No output stream")
                 }
-                status.text = "Το αρχείο αποθηκεύτηκε. Εισήγαγέ το στη Δραστηριότητα."
+                status.text = "Το κρυπτογραφημένο αρχείο αποθηκεύτηκε. Εισήγαγέ το στην ιδιωτική έκδοση Δραστηριότητα."
             } catch (e: Exception) { status.text = "Αποτυχία αποθήκευσης αρχείου." }
         }
     }
@@ -59,54 +73,72 @@ class MainActivity : ComponentActivity() {
         root.addView(status)
         fun button(label: String, action: () -> Unit) { root.addView(Button(this).apply { text = label; setOnClickListener { action() } }) }
         button("Δικαιώματα ανάγνωσης") { if (client != null) requestPermissions.launch(permissions) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
-        button("Εξαγωγή τελευταίων 7 ημερών") { export(7) }
-        button("Εξαγωγή τελευταίων 30 ημερών") { export(30) }
+        button("Συγχρονισμός τελευταίων 7 ημερών") { sync(7) }
+        button("Συγχρονισμός τελευταίων 30 ημερών") { sync(30) }
+        button("Αυτόματος βραδινός συγχρονισμός") { enableBackground() }
+        button("Διακοπή αυτόματου συγχρονισμού") { WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync"); status.text="Ζητήθηκε διακοπή αυτόματου συγχρονισμού." }
+        button("Τοπικό ιστορικό") { showHistory() }
+        button("Κρυπτογραφημένο αντίγραφο") { backup() }
+        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις και να σταματήσει ο αυτόματος συγχρονισμός;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync");lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το ιστορικό. Μια ήδη ενεργή εργασία ενδέχεται να ολοκληρωθεί πριν ακυρωθεί." }}.show() }
         setContentView(root)
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
-            status.text = "Δώσε δικαιώματα και επίλεξε εξαγωγή. Αποθηκεύονται μόνο μετρήσεις που υπάρχουν στο Health Connect."
+            status.text = "Δώσε δικαιώματα και επίλεξε συγχρονισμό. Αποθηκεύονται ιδιωτικά μόνο μετρήσεις που υπάρχουν στο Health Connect."
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
     }
-    private suspend inline fun <reified T : Record> read(hc: HealthConnectClient, filter: TimeRangeFilter, consume: (T) -> Unit) {
-        var token: String? = null
-        do {
-            val result = hc.readRecords(ReadRecordsRequest(T::class, timeRangeFilter = filter, pageToken = token))
-            result.records.forEach(consume)
-            val next = result.pageToken?.takeIf { it.isNotBlank() }
-            if (next != null && next == token) error("Repeated page token")
-            token = next
-        } while (token != null)
-    }
-    private var busy = false
-    private fun export(days: Long) {
-        val hc = client ?: return
-        if (busy || pending != null) return
-        busy = true
+    private var busy=false
+    private fun sync(days: Long) {
+        val hc=client?:return
+        if(busy)return
+        busy=true
         lifecycleScope.launch {
             try {
-                val granted = hc.permissionController.getGrantedPermissions()
-                if (granted.intersect(permissions).isEmpty()) { status.text = "Χρειάζονται δικαιώματα ανάγνωσης."; return@launch }
-                val end = Instant.now()
-                val filter = TimeRangeFilter.between(end.minus(Duration.ofDays(days)), end)
-                val result = JSONArray()
-                val formatter = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
-                fun add(record: Record, type: String, start: Instant, finish: Instant, value: Double, suffix: String = "") {
-                    val source = "Health Connect/" + record.metadata.dataOrigin.packageName
-                    result.put(JSONObject().put("source", source).put("type", type).put("start", formatter.format(start)).put("end", formatter.format(finish)).put("value", value).put("id", record.metadata.id + suffix))
-                }
-                if (HealthPermission.getReadPermission(StepsRecord::class) in granted) read<StepsRecord>(hc, filter) { add(it,"steps",it.startTime,it.endTime,it.count.toDouble()) }
-                if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) read<HeartRateRecord>(hc, filter) { r -> r.samples.forEachIndexed { index, s -> add(r,"heart_rate",s.time,s.time,s.beatsPerMinute.toDouble(),":"+index) } }
-                if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) read<RestingHeartRateRecord>(hc, filter) { add(it,"resting_heart_rate",it.time,it.time,it.beatsPerMinute.toDouble()) }
-                if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) read<OxygenSaturationRecord>(hc, filter) { add(it,"spo2",it.time,it.time,it.percentage.value) }
-                if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) read<SleepSessionRecord>(hc, filter) { add(it,"sleep",it.startTime,it.endTime,Duration.between(it.startTime,it.endTime).toMillis()/60000.0) }
-                if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) read<ActiveCaloriesBurnedRecord>(hc, filter) { add(it,"active_calories",it.startTime,it.endTime,it.energy.inKilocalories) }
-                if (result.length() > 250000) error("Too many records; select shorter range")
-                if (result.length() == 0) { status.text = "Δεν βρέθηκαν διαθέσιμες μετρήσεις."; return@launch }
-                pending = JSONObject().put("version",1).put("records",result).toString()
-                status.text = "Επιλογή θέσης αποθήκευσης για " + result.length() + " εγγραφές."
-                saveFile.launch("activity-health-connect.json")
-            } catch (e: Exception) { pending = null; status.text = "Η ανάγνωση απέτυχε. Έλεγξε τις άδειες ή επίλεξε μικρότερη περίοδο." }
-            finally { busy = false }
+                status.text="Ανάγνωση μετρήσεων..."
+                val result=withContext(Dispatchers.IO){PrivateStore.merge(this@MainActivity,HealthReader.collect(hc,days))}
+                status.text="Σύνολο ιστορικού: "+result.getJSONArray("records").length()+" εγγραφές."
+            } catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){status.text="Αποτυχία ανάγνωσης. Έλεγξε τις άδειες και την περίοδο."}
+            finally{busy=false}
         }
+    }
+    private fun enableBackground(){
+        val hc=client?:return
+        if(hc.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)!=HealthConnectFeatures.FEATURE_STATUS_AVAILABLE){status.text="Η συσκευή δεν υποστηρίζει ανάγνωση στο παρασκήνιο.";return}
+        lifecycleScope.launch {
+            val granted=hc.permissionController.getGrantedPermissions()
+            if(granted.intersect(permissions).isEmpty()){status.text="Δώσε πρώτα άδεια στις μετρήσεις.";return@launch}
+            if(backgroundPermission in granted)scheduleSync() else requestBackground.launch(setOf(backgroundPermission))
+        }
+    }
+    private fun scheduleSync(){
+        val now=ZonedDateTime.now(ZoneId.of("Europe/Athens"))
+        var next=now.toLocalDate().atTime(22,0).atZone(now.zone)
+        if(!next.isAfter(now))next=next.plusDays(1)
+        val delay=Duration.between(now,next).toMillis()
+        val work=PeriodicWorkRequestBuilder<HealthSyncWorker>(24,TimeUnit.HOURS).setInitialDelay(delay,TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork("activity-night-sync",ExistingPeriodicWorkPolicy.UPDATE,work)
+        status.text="Προγραμματίστηκε ημερήσιος συγχρονισμός περίπου στις 22:00. Η ακριβής ώρα εξαρτάται από το Android."
+    }
+    private fun showHistory(){
+        lifecycleScope.launch {
+            try{val o=withContext(Dispatchers.IO){PrivateStore.snapshot(this@MainActivity)};val rows=o.getJSONArray("records");val counts=linkedMapOf<String,Int>();for(i in 0 until rows.length()){val type=rows.getJSONObject(i).getString("type");counts[type]=(counts[type]?:0)+1};status.text="Σύνολο: "+rows.length()+"\nΤελευταίος συγχρονισμός: "+o.optString("lastSync","—")+"\n"+counts.entries.joinToString("\n"){it.key+": "+it.value}}
+            catch(e:Exception){status.text="Αδυναμία ανάγνωσης ιστορικού."}
+        }
+    }
+    private fun backup(){
+        if(busy||pending!=null)return
+        val input=EditText(this).apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;hint="Τουλάχιστον 12 χαρακτήρες"}
+        AlertDialog.Builder(this).setTitle("Συνθηματικό αντιγράφου").setMessage("Φύλαξε το συνθηματικό. Δεν μπορεί να ανακτηθεί.").setView(input).setNegativeButton("Άκυρο",null).setPositiveButton("Εξαγωγή"){_,_->
+            val password=input.text.toString();input.text.clear()
+            if(password.length<12){status.text="Χρειάζονται τουλάχιστον 12 χαρακτήρες.";return@setPositiveButton}
+            busy=true
+            lifecycleScope.launch{
+                try{
+                    pending=withContext(Dispatchers.IO){BackupCrypto.seal(PrivateStore.snapshot(this@MainActivity).toString(),password)}
+                    saveFile.launch("activity-backup.activity")
+                }catch(e:Exception){pending=null;status.text="Αποτυχία δημιουργίας αντιγράφου."}
+                finally{busy=false}
+            }
+        }.show()
     }
 }
