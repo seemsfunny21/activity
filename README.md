@@ -15,7 +15,7 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ### Android / Health Connect
 
-- Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, and active calories.
+- Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
 - Manual sync for the latest 7 or 30 days.
 - Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
 - Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
@@ -31,9 +31,11 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ### Cycling
 
-- A private heart-rate comparison is available by entering a ride's start and end times and selecting the heart-rate source.
-- This is a manual interval comparison. There is no automatic Strava OAuth/import or ride matching.
-- The Android Health Connect reader does not currently import cycling distance or exercise sessions. Apple Health XML / JSON may contain cycling distance when the source export provides it.
+- Health Connect Biking sessions are imported locally when the source app publishes them. The Activity dashboard lists those sessions and can fill the ride interval automatically.
+- Heart-rate samples are matched to the selected ride interval using a separately selected source (for example, GloryFit). Manual start/end entry remains available as a fallback.
+- To connect Strava on Android: Strava → You → Settings → Manage Apps and Devices → Health Connect, then enable the connection and grant the relevant permissions. Strava documents syncing GPS activity time, distance, and calories to Health Connect. Activity still depends on Health Connect exposing a Biking session and associated distance records for that activity.
+- Only Biking sessions are classified as cycling; walking/running are not included. No exercise GPS route is read. There is no direct Strava OAuth/API connection and no health data is sent to Voltes or shared Supabase.
+- Apple Health XML / JSON may contain cycling distance when the source export provides it; Apple Health import remains file-based.
 
 ## Watch compatibility
 
@@ -50,11 +52,12 @@ node --check core.js
 node --check adapters.js
 node --check sw.js
 node --check vault.js
+node tests/index-syntax.test.cjs
 gradle -p android :app:assembleDebug --no-daemon
 ```
 
 **CI verification (2026-11-30):**
-- The web job passed: 25 core regression checks, 7 encrypted-backup checks, and JavaScript syntax checks.
+- The web job passed: 26 core regression checks, 7 encrypted-backup checks, JavaScript syntax checks, and inline dashboard script parsing.
 - The Android debug APK built successfully using Android Gradle Plugin 8.10.1, Gradle 8.11.1, and compile SDK 36.
 - The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
 - GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.

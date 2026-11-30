@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatterBuilder
 import java.io.File
 
 object HealthReader {
-    val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class)
+    val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
 
     private suspend inline fun <reified T : Record> read(hc: HealthConnectClient, filter: TimeRangeFilter, consume: (T) -> Unit) {
@@ -48,6 +48,34 @@ object HealthReader {
                 if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) read<OxygenSaturationRecord>(hc, filter) { add(it,"spo2",it.time,it.time,it.percentage.value) }
                 if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) read<SleepSessionRecord>(hc, filter) { add(it,"sleep",it.startTime,it.endTime,Duration.between(it.startTime,it.endTime).toMillis()/60000.0) }
                 if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) read<ActiveCaloriesBurnedRecord>(hc, filter) { add(it,"active_calories",it.startTime,it.endTime,it.energy.inKilocalories) }
+
+                // Import only explicitly classified biking sessions. Walking/running records are never
+                // converted to cycling. No GPS route is requested or read.
+                val rides = mutableListOf<ExerciseSessionRecord>()
+                if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
+                    read<ExerciseSessionRecord>(hc, filter) { session ->
+                        if (session.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_BIKING) rides.add(session)
+                    }
+                }
+                if (rides.isNotEmpty()) {
+                    val distances = mutableListOf<DistanceRecord>()
+                    if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) {
+                        read<DistanceRecord>(hc, filter) { distances.add(it) }
+                    }
+                    rides.forEach { session ->
+                        val packageName = session.metadata.dataOrigin.packageName
+                        val meters = distances.asSequence()
+                            .filter { it.metadata.dataOrigin.packageName == packageName && it.startTime >= session.startTime && it.endTime <= session.endTime }
+                            .sumOf { it.distance.inMeters }
+                        result.put(JSONObject()
+                            .put("source", "Health Connect/" + packageName)
+                            .put("type", "cycling_distance")
+                            .put("start", formatter.format(session.startTime))
+                            .put("end", formatter.format(session.endTime))
+                            .put("value", meters / 1000.0)
+                            .put("id", "ride:" + session.metadata.id))
+                    }
+                }
 
         require(result.length() <= 250000)
         return result

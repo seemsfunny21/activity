@@ -34,7 +34,7 @@ class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Αποθηκεύει ιδιωτικό ιστορικό στη συσκευή και εξάγει κρυπτογραφημένο αντίγραφο στη θέση που επιλέγεις. Δεν έχει πρόσβαση στο διαδίκτυο. Μπορείς να ανακαλέσεις τις άδειες στις ρυθμίσεις Health Connect. Το αρχείο περιέχει προσωπικά δεδομένα."
+            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect, μαζί με συνεδρίες ποδηλασίας και απόσταση όταν παρέχονται. Δεν διαβάζει διαδρομές GPS. Αποθηκεύει ιδιωτικό ιστορικό στη συσκευή και εξάγει κρυπτογραφημένο αντίγραφο στη θέση που επιλέγεις. Δεν έχει πρόσβαση στο διαδίκτυο. Μπορείς να ανακαλέσεις τις άδειες στις ρυθμίσεις Health Connect. Το αρχείο περιέχει προσωπικά δεδομένα."
             setPadding(32,32,32,32)
         })
     }
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private var client: HealthConnectClient? = null
     private var pending: String? = null
-    private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class)
+    private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
     private val requestPermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         status.text = "Επιτράπηκαν " + granted.intersect(permissions).size + " από " + permissions.size + " τύπους μετρήσεων."

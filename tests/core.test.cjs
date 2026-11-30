@@ -23,6 +23,7 @@ const tests=[
 ["Apple steps",()=>assert.equal(c.normalize(appleRecord({...a,type:"HKQuantityTypeIdentifierStepCount",unit:"count",value:"123"})).value,123)],
 ["Apple oxygen fraction",()=>assert.equal(appleRecord({...a,type:"HKQuantityTypeIdentifierOxygenSaturation",unit:"%",value:"0.98"}).value,98)],
 ["Apple cycling meters",()=>assert.equal(appleRecord({...a,type:"HKQuantityTypeIdentifierDistanceCycling",unit:"m",value:"1500"}).value,1.5)],
+["Health Connect biking session distance",()=>{const ride=c.normalize({source:"Health Connect/com.strava",type:"cycling_distance",start:"2026-11-30T10:00:00Z",end:"2026-11-30T11:00:00Z",value:42.5,id:"ride:session-1"});assert.equal(ride.id,"ride:session-1");assert.equal(c.summarize([ride]).cycling_distance.value,42.5);}],
 ["Apple awake skipped",()=>assert.equal(appleRecord({...a,type:"HKCategoryTypeIdentifierSleepAnalysis",value:"HKCategoryValueSleepAnalysisAwake"}),null)],
 ["Apple sleep stage",()=>assert.equal(appleRecord({...a,type:"HKCategoryTypeIdentifierSleepAnalysis",value:"HKCategoryValueSleepAnalysisAsleepDeep"}).value,60)],
 ["Apple unknown unit",()=>assert.throws(()=>appleRecord({...a,type:"HKQuantityTypeIdentifierHeartRate",unit:"x",value:"72"}))],
