@@ -1,29 +1,74 @@
-# Δραστηριότητα / Activity
+# Activity — smartwatch and personal activity viewer
 
-Universal smartwatch data viewer — initial local-only prototype.
+This project has three deliberately separate surfaces: a public demo, a private Android Health Connect app, and a private desktop import viewer. They are not a cloud-synchronized system.
 
-Open `index.html` from a local web server or GitHub Pages when enabled. No account or network is required for importing data. Personal health data must never be committed to this public repository. Browser storage is device/browser-specific and is not encrypted by this app; use a trusted personal device. Export JSON backups to transfer manually between devices. Clearing browser data removes local records. No cloud, Bluetooth, native Health Connect or Apple Health connection is implemented yet.
+## Privacy and data boundaries
 
-## Import contract (v1)
+- **Public GitHub Pages** (`https://seemsfunny21.github.io/activity/`) is demo-only. Real imports and exports are disabled outside the private loopback viewer. Do not enter real health data there.
+- **Android** reads only Health Connect record types for which the user has granted permission. History is kept in app-private storage. The manifest explicitly removes the Android `INTERNET` permission; the merged APK has been checked and contains no `android.permission.INTERNET`.
+- **Desktop** runs a local server bound to `127.0.0.1:8765`. Imported records remain in memory for that session; they are not saved automatically. Export an encrypted `.activity` backup before closing the viewer.
+- No personal health data is sent to Voltes, the shared Supabase project, the public repository, or the GitHub Pages demo. The links from the applications launcher and Voltes menu are navigation links to the public demo only.
 
-JSON object: `{ "version": 1, "records": [...] }`. Each record has `source` (stable unique source label, e.g. `GloryFit/R10`), `type`, `start` and `end` (ISO timestamps with timezone), `value` (number), optional `id` (stable source record ID). Types and fixed units: `steps` count, `heart_rate` bpm, `resting_heart_rate` bpm, `spo2` percent, `sleep` minutes, `active_calories` kcal, `cycling_distance` km. Use nonoverlapping interval totals for steps, sleep, calories and distance. Sleep is attributed to the date of awakening; other records to their start date, Europe/Athens. Intervals spanning days should be split upstream, except sleep. Each summary uses one source at a time; no sums across overlapping sources. Overlapping totals from one source are flagged instead of summed. Heart rate uses sample mean, not time-weighted average.
+Never commit real health records, exports, backups, passwords, or screenshots containing personal health information.
 
-Planned: Android Health Connect native bridge, Apple Health native bridge, brand-specific adapters where permitted, private authenticated multi-device sync, cycling integration with explicit consent. Compatibility depends on the source actually writing/exporting the data. No actual watch compatibility has been verified. This is not a medical device.
+## Implemented
 
-## Version 0.3 status
+### Android / Health Connect
 
-Web: compact four-tab interface, date navigation, per-metric daily graphs, PWA shell, JSON and Apple Health export.xml import (20 MB cap; unzip manually). Apple sleep stages are imported individually, attributed to the date each interval ends; night-level grouping is not implemented. Unsupported records are reported as skipped. Source labels are not a guarantee of distinct physical devices. No cross-source deduplication.
+- Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, and active calories.
+- Manual sync for the latest 7 or 30 days.
+- Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
+- Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
+- The Android bridge identifies a source by the originating app package, not by a verified physical watch model.
+- Sleep is represented as session duration, not validated sleep stages.
 
-Android: source project in android/ reads permitted Health Connect records for 7 or 30 days and exports JSON via Android's file picker. It does not have network permission. Sleep records represent session duration rather than confirmed time asleep. Native build is configured in GitHub Actions but must be verified before APK use. No automatic/background read, direct Bluetooth, cycling-distance import from Health Connect or cloud sync yet.
+### Desktop / file import
 
-Privacy blocker: GitHub Pages projects under seemsfunny21.github.io share an origin. This prototype must be used only with synthetic data until a dedicated isolated origin or a suitably isolated native app is provided. No real health data in repository, CI, or shared apps. Local browser quota and multi-tab concurrency are not fully tested. Automatic sync and native Apple Health integration are future work.
+- Imports Activity JSON v1 and Apple Health `export.xml` (after the Apple ZIP is extracted).
+- Imports password-protected `.activity` backups and can create new encrypted backups.
+- Backup format: AES-256-GCM, 128-bit authentication tag, PBKDF2-HMAC-SHA256 with 600,000 iterations, random 16-byte salt and 12-byte IV. Use a unique password of at least 12 characters and keep it separately.
+- Data is held in memory during the local viewer session; browser storage is not used.
 
-Tests: run node tests/core.test.cjs (24 regression checks); GitHub Actions also defines an Android debug build. Physical watch data availability remains unverified.
+### Cycling
 
-## Version 0.4 — current status (supersedes earlier status)
+- A private heart-rate comparison is available by entering a ride's start and end times and selecting the heart-rate source.
+- This is a manual interval comparison. There is no automatic Strava OAuth/import or ride matching.
+- The Android Health Connect reader does not currently import cycling distance or exercise sessions. Apple Health XML / JSON may contain cycling distance when the source export provides it.
 
-Public Pages is demo-only; real imports are disabled. The private desktop viewer runs from a trusted local copy using Python 3: download repository ZIP, extract, run `python desktop.py`, use http://127.0.0.1:8765/ . Imports stay in memory, not browser storage. Save an encrypted .activity backup before closing or refreshing. Do not upload health data to the repository. Older prototypes may have left unencrypted localStorage records; clear only the specific activity.records.v1 key after making a backup if required. Public and local viewers are not automatically synchronized.
+## Watch compatibility
 
-Android source now has app-private atomic JSON history (OS sandbox and device encryption, not app-level encryption), manual 7/30-day reads, opt-in WorkManager 24-hour periodic read starting approximately 22:00 Athens, local-only dashboard, and password-protected backup. Background timing is inexact and does not guarantee watch-to-vendor-app sync. Data origin is package-based, not physical watch identity. Source deletions are not automatically propagated. Android build, native interop, physical devices, cancellation/deletion races and large history remain to be verified. No automatic cloud sync, no native iOS app and no direct vendor Bluetooth integration. iOS export.xml is file-based only.
+This is **not yet verified for every watch brand**. A watch can contribute data only when its companion app writes the supported record types to Android Health Connect or provides a supported export file. Direct Bluetooth pairing and brand-specific cloud APIs (including direct Garmin, Huawei, Zepp, Mi Fitness, Samsung Health, Fitbit or GloryFit integrations) are not implemented. Apple Health is currently file-export based; there is no native iOS app or automatic Apple Health connection.
 
-Portable backup: AES-256-GCM, 128-bit tag, 16-byte random salt, 12-byte random IV, PBKDF2-HMAC-SHA256 600000 iterations, UTF-8 AAD activity-vault-v1, hex fields. Password at least 12 characters. Browser crypto tests passed in Node 22 on the exact vault.js blob; Android interoperability requires a build/device check. Desktop is a manual encrypted transfer, not automatic cloud synchronization. Run node tests/core.test.cjs and node tests/vault.test.cjs.
+## Tests and build
+
+Run from the repository root:
+
+```sh
+node tests/core.test.cjs
+node tests/vault.test.cjs
+node --check core.js
+node --check adapters.js
+node --check sw.js
+node --check vault.js
+gradle -p android :app:assembleDebug --no-daemon
+```
+
+**CI verification (2026-11-30):**
+- The web job passed: 25 core regression checks, 7 encrypted-backup checks, and JavaScript syntax checks.
+- The Android debug APK built successfully using Android Gradle Plugin 8.10.1, Gradle 8.11.1, and compile SDK 36.
+- The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
+- GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.
+
+The Android debug APK is expected at `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Still requires physical-device acceptance
+
+- Install the debug APK on the Android phone and verify the app opens.
+- Grant only the Health Connect data permissions you want to share with Activity.
+- Confirm the watch's companion app has synced data into Health Connect, then verify actual steps, heart rate, resting heart rate, SpO2, sleep and calories against the source app. Not all watches expose every metric.
+- Verify manual sync, the approximate background schedule, local history retention, and encrypted backup/restore on real devices.
+- Watch-specific metric coverage is unknown until tested with the actual watch and its companion app.
+
+For a stable release/update path, a private release-signing key must be configured; the current APK is debug-signed.
+
+This is a personal activity viewer, not a medical device.
