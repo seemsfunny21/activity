@@ -76,11 +76,11 @@ class MainActivity : ComponentActivity() {
         button("Συγχρονισμός τελευταίων 7 ημερών") { sync(7) }
         button("Συγχρονισμός τελευταίων 30 ημερών") { sync(30) }
         button("Αυτόματος βραδινός συγχρονισμός") { enableBackground() }
-        button("Διακοπή αυτόματου συγχρονισμού") { WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync"); status.text="Ζητήθηκε διακοπή αυτόματου συγχρονισμού." }
+        button("Διακοπή αυτόματου συγχρονισμού") { PrivateStore.setEnabled(this,false);WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync"); status.text="Ζητήθηκε διακοπή αυτόματου συγχρονισμού." }
         button("Προβολή μετρήσεων") { startActivity(android.content.Intent(this,DashboardActivity::class.java)) }
         button("Τοπικό ιστορικό") { showHistory() }
         button("Κρυπτογραφημένο αντίγραφο") { backup() }
-        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις και να σταματήσει ο αυτόματος συγχρονισμός;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync");lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το ιστορικό. Μια ήδη ενεργή εργασία ενδέχεται να ολοκληρωθεί πριν ακυρωθεί." }}.show() }
+        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις και να σταματήσει ο αυτόματος συγχρονισμός;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync");lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το ιστορικό και απενεργοποιήθηκε ο αυτόματος συγχρονισμός." }}.show() }
         setContentView(android.widget.ScrollView(this).apply{addView(root)})
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
@@ -95,7 +95,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 status.text="Ανάγνωση μετρήσεων..."
-                val result=withContext(Dispatchers.IO){PrivateStore.merge(this@MainActivity,HealthReader.collect(hc,days))}
+                val generation=PrivateStore.generation(this@MainActivity)
+                val result=withContext(Dispatchers.IO){PrivateStore.merge(this@MainActivity,HealthReader.collect(hc,days),generation)}
                 status.text="Σύνολο ιστορικού: "+result.getJSONArray("records").length()+" εγγραφές."
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:Exception){status.text="Αποτυχία ανάγνωσης. Έλεγξε τις άδειες και την περίοδο."}
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
         if(!next.isAfter(now))next=next.plusDays(1)
         val delay=Duration.between(now,next).toMillis()
         val work=PeriodicWorkRequestBuilder<HealthSyncWorker>(24,TimeUnit.HOURS).setInitialDelay(delay,TimeUnit.MILLISECONDS).build()
+        PrivateStore.setEnabled(this,true)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("activity-night-sync",ExistingPeriodicWorkPolicy.UPDATE,work)
         status.text="Προγραμματίστηκε ημερήσιος συγχρονισμός περίπου στις 22:00. Η ακριβής ώρα εξαρτάται από το Android."
     }
