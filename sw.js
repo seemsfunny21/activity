@@ -1,8 +1,8 @@
-const CACHE = "activity-shell-v1";
+const CACHE = "activity-shell-v3";
 const ROOT = new URL("./", self.location.href);
-const paths = ["./","index.html","core.js","manifest.webmanifest","icon.svg"];
+const paths = ["./","index.html","core.js","adapters.js","manifest.webmanifest","icon.svg"];
 const urls = paths.map(p=>new URL(p,ROOT).href);
-self.addEventListener("install", e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls))));
+self.addEventListener("install", e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls)).then(()=>self.skipWaiting())));
 self.addEventListener("activate", e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("activity-shell-")&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener("fetch", e=>{
  const r=e.request;
