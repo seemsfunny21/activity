@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ActivityTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/activity_background</item>
+        <item name="android:statusBarColor">@color/activity_background</item>
+        <item name="android:navigationBarColor">@color/activity_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/activity_accent</item>
+        <item name="android:colorButtonNormal">@color/activity_surface</item>
+        <item name="android:textColorPrimary">@color/activity_text_primary</item>
+        <item name="android:textColorSecondary">@color/activity_text_secondary</item>
+        <item name="android:buttonStyle">@style/ActivityButton</item>
+    </style>
+
+    <style name="ActivityButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/activity_button_background</item>
+        <item name="android:textColor">@color/activity_text_primary</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>
