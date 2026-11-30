@@ -57,7 +57,7 @@ gradle -p android :app:assembleDebug --no-daemon
 ```
 
 **CI verification (2026-11-30):**
-- The web job passed: 25 core regression checks, 7 encrypted-backup checks, and JavaScript syntax checks.
+- The web job passed: 26 core regression checks, 7 encrypted-backup checks, JavaScript syntax checks, and inline dashboard script parsing.
 - The Android debug APK built successfully using Android Gradle Plugin 8.10.1, Gradle 8.11.1, and compile SDK 36.
 - The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
 - GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.
