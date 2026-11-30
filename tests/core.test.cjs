@@ -3,6 +3,7 @@ const c=require("../core.js"),{appleRecord}=require("../adapters.js");
 const r={source:"GloryFit",type:"steps",start:"2026-11-30T06:00:00+02:00",end:"2026-11-30T07:00:00+02:00",value:500,id:"1"};
 const a={sourceName:"Apple Watch",startDate:"2026-11-30 06:00:00 +0200",endDate:"2026-11-30 07:00:00 +0200"};
 const tests=[
+["ride interval isolation",()=>{const p=(source,start,value)=>c.normalize({source,type:"heart_rate",start,end:start,value});const a=[p("A","2026-11-30T10:00:00Z",100),p("A","2026-11-30T10:10:00Z",140),p("A","2026-11-30T11:10:00Z",170),p("B","2026-11-30T10:10:00Z",200)];const s=c.rideSummary(a,"A","2026-11-30T09:59:00Z","2026-11-30T10:15:00Z");assert.equal(s.count,2);assert.equal(s.mean,120);assert.equal(s.max,140);assert.equal(s.min,100);assert.equal(c.rideSummary(a,"C","2026-11-30T09:59:00Z","2026-11-30T10:15:00Z").mean,null);}],
 ["replay",()=>assert.equal(c.merge([r],[r]).length,1)],
 ["correction",()=>assert.equal(c.merge([r],[{...r,value:600}])[0].value,600)],
 ["source separation",()=>assert.equal(c.merge([r],[{...r,source:"Zepp"}]).length,2)],
