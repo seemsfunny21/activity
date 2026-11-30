@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tests/core.test.cjs && node tests/vault.test.cjs
+      - run: node tests/core.test.cjs && node tests/vault.test.cjs && node tests/index-syntax.test.cjs
       - run: node --check core.js && node --check adapters.js && node --check sw.js && node --check vault.js
   android:
     runs-on: ubuntu-latest
