@@ -17,7 +17,8 @@ const names={steps:["Βήματα",""],heart_rate:["Μέσος παλμός","bp
 let records=[],sample=[],demo=false,page=0,loadError=false;
 const privateOrigin=["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&window.isSecureContext;
 const allowed=privateOrigin;
-if(!allowed){$("mode").textContent="Δημόσια έκδοση · μόνο εικονικές μετρήσεις";}else{$("mode").textContent="Ιδιωτική τοπική συνεδρία · χωρίς μόνιμη αποθήκευση";}
+const nativeView=location.origin==="https://appassets.androidplatform.net";
+if(nativeView){$("mode").textContent="Ιδιωτική προβολή Android · φόρτωση ιστορικού";}else if(!allowed){$("mode").textContent="Δημόσια έκδοση · μόνο εικονικές μετρήσεις";}else{$("mode").textContent="Ιδιωτική τοπική συνεδρία · χωρίς μόνιμη αποθήκευση";}
 const fmt=new Intl.NumberFormat("el-GR",{maximumFractionDigits:1}), stamp=new Intl.DateTimeFormat("el-GR",{timeZone:"Europe/Athens",dateStyle:"short",timeStyle:"short"});
 function active(){return demo?sample:records;}
 function dates(n){const today=c.day(Date.now()), d=new Date(today+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-n+1);$("from").value=d.toISOString().slice(0,10);$("to").value=today;page=0;render();}
@@ -45,7 +46,8 @@ function updateView(selected){$("todaySource").value=$("source").value;const d=$
 for(const b of document.querySelectorAll("[data-tab]"))b.onclick=()=>changeTab(b.dataset.tab);
 $("todaySource").onchange=()=>{$("source").value=$("todaySource").value;page=0;render();};$("dayPrev").onclick=()=>shiftDay(-1);$("dayNext").onclick=()=>shiftDay(1);$("detailClose").onclick=()=>{metric=null;$("detail").hidden=true;};
 $("connect").onclick=()=>{changeTab("settings");$("providers").scrollIntoView();};$("sync").onclick=()=>{changeTab("settings");$("backupPanel").scrollIntoView();};$("file").onchange=()=>{$("filename").textContent=$("file").files[0]?.name||"Κανένα αρχείο";};
-if(loadError||!allowed){for(const id of ["import","clear","file","json","csv","encrypted"])$(id).disabled=true;}refreshSources();changeTab("today");if(!allowed)$("demo").click();
+if(loadError||!allowed){for(const id of ["import","clear","file","json","csv","encrypted"])$(id).disabled=true;}refreshSources();changeTab("today");if(!allowed&&!nativeView)$("demo").click();
+if(nativeView){$("demo").hidden=true;$("sync").textContent="Για συγχρονισμό, επέστρεψε στην εφαρμογή Android";$("sync").disabled=true;$("connect").hidden=true;window.loadNativeSnapshot=raw=>{try{records=c.parse(raw);refreshSources();dates(1);$("mode").textContent="Ιδιωτικό ιστορικό Android · "+records.length+" εγγραφές";}catch(e){window.nativeReadFailed();}};window.nativeReadFailed=()=>{$("mode").textContent="Αδυναμία φόρτωσης ιδιωτικού ιστορικού";};}
 
 </script><script>
 let installPrompt=null;
@@ -54,5 +56,5 @@ if(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;installButton.hidden=false;});
 installButton.onclick=async()=>{if(!installPrompt)return;const p=installPrompt;installPrompt=null;installButton.hidden=true;try{await p.prompt();await p.userChoice;}catch(e){installHint.textContent="Χρησιμοποίησε το μενού του προγράμματος περιήγησης για εγκατάσταση."; }};
 window.addEventListener("appinstalled",()=>{installButton.hidden=true;installPrompt=null;installHint.textContent="Η εφαρμογή εγκαταστάθηκε.";});
-if("serviceWorker" in navigator&&window.isSecureContext){navigator.serviceWorker.register("./sw.js").then(()=>{offlineStatus.textContent="Προετοιμασία προσωρινής μνήμης εφαρμογής.";return navigator.serviceWorker.ready;}).then(()=>{offlineStatus.textContent="Ο βασικός μηχανισμός εκτός σύνδεσης ενεργοποιήθηκε.";}).catch(()=>{offlineStatus.textContent="Δεν ενεργοποιήθηκε η λειτουργία εκτός σύνδεσης.";});}else offlineStatus.textContent="Η λειτουργία εκτός σύνδεσης απαιτεί HTTPS και συμβατό browser.";
+if(!nativeView&&"serviceWorker" in navigator&&window.isSecureContext){navigator.serviceWorker.register("./sw.js").then(()=>{offlineStatus.textContent="Προετοιμασία προσωρινής μνήμης εφαρμογής.";return navigator.serviceWorker.ready;}).then(()=>{offlineStatus.textContent="Ο βασικός μηχανισμός εκτός σύνδεσης ενεργοποιήθηκε.";}).catch(()=>{offlineStatus.textContent="Δεν ενεργοποιήθηκε η λειτουργία εκτός σύνδεσης.";});}else offlineStatus.textContent=nativeView?"Το περιβάλλον Android φορτώνεται αποκλειστικά από την εγκατεστημένη εφαρμογή.":"Η λειτουργία εκτός σύνδεσης απαιτεί HTTPS και συμβατό browser.";
 </script></body></html>
