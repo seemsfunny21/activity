@@ -5,7 +5,7 @@ This project has three deliberately separate surfaces: a public demo, a private 
 ## Privacy and data boundaries
 
 - **Public GitHub Pages** (`https://seemsfunny21.github.io/activity/`) is demo-only. Real imports and exports are disabled outside the private loopback viewer. Do not enter real health data there.
-- **Android** reads only Health Connect record types for which the user has granted permission. History is kept in app-private storage. The manifest explicitly removes the Android `INTERNET` permission; the merged APK permission list still needs build-time verification.
+- **Android** reads only Health Connect record types for which the user has granted permission. History is kept in app-private storage. The manifest explicitly removes the Android `INTERNET` permission; the merged APK has been checked and contains no `android.permission.INTERNET`.
 - **Desktop** runs a local server bound to `127.0.0.1:8765`. Imported records remain in memory for that session; they are not saved automatically. Export an encrypted `.activity` backup before closing the viewer.
 - No personal health data is sent to Voltes, the shared Supabase project, the public repository, or the GitHub Pages demo. The links from the applications launcher and Voltes menu are navigation links to the public demo only.
 
@@ -53,13 +53,22 @@ node --check vault.js
 gradle -p android :app:assembleDebug --no-daemon
 ```
 
-The Android debug APK is expected at `android/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the web regression tests and the Android debug build, then uploads the APK as an artifact.
+**CI verification (2026-11-30):**
+- The web job passed: 25 core regression checks, 7 encrypted-backup checks, and JavaScript syntax checks.
+- The Android debug APK built successfully using Android Gradle Plugin 8.10.1, Gradle 8.11.1, and compile SDK 36.
+- The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
+- GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.
 
-## Not yet accepted as complete
+The Android debug APK is expected at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-- A successful CI run and downloadable APK must be confirmed.
-- The merged APK must be checked to ensure it has no internet permission.
-- Android installation, Health Connect permission flow, manual sync, background scheduling, backup interoperability, and actual watch data must be tested on a physical device.
+## Still requires physical-device acceptance
+
+- Install the debug APK on the Android phone and verify the app opens.
+- Grant only the Health Connect data permissions you want to share with Activity.
+- Confirm the watch's companion app has synced data into Health Connect, then verify actual steps, heart rate, resting heart rate, SpO2, sleep and calories against the source app. Not all watches expose every metric.
+- Verify manual sync, the approximate background schedule, local history retention, and encrypted backup/restore on real devices.
 - Watch-specific metric coverage is unknown until tested with the actual watch and its companion app.
+
+For a stable release/update path, a private release-signing key must be configured; the current APK is debug-signed.
 
 This is a personal activity viewer, not a medical device.
