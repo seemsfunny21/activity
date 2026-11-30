@@ -18,7 +18,8 @@ function createCore(){
  function select(records,source,from,to){return records.filter(r=>r.source===source&&day(r.type==="sleep"?r.end:r.start)>=from&&day(r.type==="sleep"?r.end:r.start)<=to);}
  function summarize(records){const out={};for(const type of Object.keys(bounds)){const rs=records.filter(r=>r.type===type).sort((a,b)=>a.start.localeCompare(b.start));if(!rs.length){out[type]={value:null,count:0};continue;}let end="";let overlap=false;for(const r of rs){if(r.start<end)overlap=true;if(r.end>end)end=r.end;}const sum=rs.reduce((s,r)=>s+r.value,0);out[type]={value:totals.has(type)?(overlap?null:sum):sum/rs.length,count:rs.length,overlap:totals.has(type)&&overlap,min:rs.reduce((m,r)=>Math.min(m,r.value),Infinity),max:rs.reduce((m,r)=>Math.max(m,r.value),-Infinity)};}return out;}
  function csv(records){const q=x=>'"'+String(x??"").replace(/^[\s]*[=+\-@]/,"'$&").replaceAll('"','""')+'"';return ["source,type,start,end,value,id",...records.map(r=>[r.source,r.type,r.start,r.end,r.value,r.id].map(q).join(","))].join("\r\n");}
- return {normalize,merge,parse,select,summarize,day,csv};
+ function rideSummary(records,source,start,end){start=time(start);end=time(end);if(start>=end)throw Error("Invalid ride interval");const samples=records.filter(r=>r.source===source&&r.type==="heart_rate"&&r.start>=start&&r.start<=end);const result=summarize(samples).heart_rate;return {count:result.count,mean:result.value,min:result.min??null,max:result.max??null};}
+ return {normalize,merge,parse,select,summarize,day,csv,rideSummary};
 }
 const ActivityCore = createCore();
 if (typeof module !== 'undefined') module.exports = ActivityCore;
