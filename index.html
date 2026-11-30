@@ -3,6 +3,79 @@
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1628;color:#e8f1ff}*{box-sizing:border-box}body{max-width:900px;margin:auto;padding:20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:1.55rem;margin:0}h2{font-size:1.1rem}p,small,label{color:#b4c4db}button,input,select{font:inherit;color:inherit;background:#182b45;border:1px solid #405875;border-radius:10px;padding:10px;max-width:100%}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7dbaff}button.primary{background:#2356a5}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.controls label{display:grid;gap:5px;flex:1;min-width:135px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile,section{background:#12223b;border:1px solid #293d5b;border-radius:14px;padding:14px;margin:12px 0}.tile{margin:0}.value{font-size:1.55rem;font-weight:700;color:#9bcaff;overflow-wrap:anywhere}.sub{font-size:.82rem;color:#b4c4db}.warn{color:#ffc987}table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{text-align:left;padding:8px;border-bottom:1px solid #30445e;overflow-wrap:anywhere}.scroll{overflow:auto}#status{min-height:1.4em;white-space:pre-wrap}footer{margin-top:20px;color:#b4c4db;font-size:.8rem}button:disabled{opacity:.5;cursor:default}@media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 [hidden]{display:none!important}body{padding:12px 12px calc(88px + env(safe-area-inset-bottom))}section{margin:8px 0;padding:12px}h2{margin:0 0 10px}.tile{min-height:98px;text-align:left;width:100%;display:grid;gap:4px;padding:12px}.tile .value{font-size:1.35rem}.tileicon{font-size:1.2rem}.grid{gap:8px}.sub{font-size:.77rem}#mode{font-size:.8rem;margin:6px 0}#nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;background:#0b1628;border-top:1px solid #293d5b;padding:7px 5px calc(7px + env(safe-area-inset-bottom));z-index:5}#nav button{flex:1;max-width:215px;font-size:.78rem;padding:8px 2px;background:transparent;border-color:transparent}#nav button[aria-current=page]{color:#9bcaff;background:#182b45}#nav span{display:block;font-size:1.15rem}.daybar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0}.daybar button{padding:7px 12px}.daybar strong{text-align:center}.full{width:100%;margin-top:8px}.filelabel{display:inline-block;cursor:pointer;background:#182b45;padding:10px;border:1px solid #405875;border-radius:10px}.chartrow{display:grid;grid-template-columns:78px 1fr 65px;gap:5px;align-items:center;font-size:.78rem;margin:6px 0}.track{height:12px;background:#263a55;border-radius:8px;overflow:hidden}.bar{height:100%;background:#7dbaff;border-radius:8px}#status:empty{display:none}
+
+/* Premium mobile visual layer — presentation only; data flow and privacy boundaries unchanged. */
+:root{
+  --bg:#07111f;--panel:rgba(16,31,53,.88);--panel-strong:#102541;
+  --line:rgba(105,157,218,.22);--blue:#48a5ff;--cyan:#51e0e0;
+  --green:#59e6a5;--muted:#a9bdd6;--glow:rgba(44,139,255,.22);
+  color-scheme:dark;background:var(--bg)
+}
+html{min-height:100%;background:
+ radial-gradient(ellipse at 12% -8%,rgba(28,111,205,.27),transparent 42%),
+ radial-gradient(ellipse at 95% 32%,rgba(0,195,181,.10),transparent 34%),var(--bg)}
+body{max-width:760px;padding:18px 14px calc(100px + env(safe-area-inset-bottom));background:transparent}
+header{position:relative;padding:16px 16px 18px;margin:2px 0 12px;border:1px solid var(--line);border-radius:22px;
+ background:linear-gradient(125deg,rgba(24,62,104,.92),rgba(12,30,53,.94) 62%,rgba(8,52,66,.86));
+ box-shadow:0 12px 34px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.07);overflow:hidden}
+header:after{content:"";position:absolute;width:170px;height:170px;right:-65px;top:-95px;border-radius:50%;
+ background:radial-gradient(circle,rgba(67,176,255,.27),transparent 68%);pointer-events:none}
+h1{font-size:1.55rem;letter-spacing:-.035em;font-weight:800;text-shadow:0 2px 18px rgba(63,159,255,.22)}
+header small{display:inline-block;margin-top:5px;color:#b9d5f3;letter-spacing:.025em}
+header #demo{position:relative;z-index:1;border-color:rgba(114,185,255,.42);background:rgba(7,22,40,.56);font-size:.78rem}
+#mode{margin:8px 4px 12px;color:#9eb9d8;font-size:.76rem;letter-spacing:.015em}
+section{position:relative;border:1px solid var(--line);border-radius:19px;
+ background:linear-gradient(145deg,rgba(19,39,66,.94),rgba(11,27,48,.94));
+ box-shadow:0 9px 24px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.035);padding:15px;margin:11px 0}
+section h2{font-size:1rem;font-weight:750;letter-spacing:-.015em;color:#e5f2ff;margin-bottom:12px}
+.tile{position:relative;isolation:isolate;overflow:hidden;min-height:126px;padding:14px 13px;
+ border:1px solid rgba(93,158,225,.25);border-radius:18px;text-align:left;
+ background:linear-gradient(145deg,rgba(25,54,88,.98),rgba(12,31,54,.98));
+ box-shadow:0 7px 17px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.055);
+ transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.tile:before{content:"";position:absolute;z-index:-1;width:100px;height:100px;right:-35px;top:-42px;border-radius:50%;
+ background:radial-gradient(circle,rgba(59,157,255,.22),transparent 70%)}
+.tile:active{transform:scale(.985);border-color:rgba(82,185,255,.7)}
+.tileicon{font-size:1.35rem;filter:drop-shadow(0 0 8px rgba(70,170,255,.35))}
+.tile .sub{color:#9eb9d8}
+.tile .value{font-size:1.48rem;line-height:1.2;letter-spacing:-.035em;
+ background:linear-gradient(90deg,#f3f9ff,#8acaff 78%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grid{gap:10px}
+button,input,select{border:1px solid rgba(108,158,207,.34);border-radius:12px;
+ background:rgba(24,46,74,.88);box-shadow:inset 0 1px rgba(255,255,255,.035);transition:border-color .18s ease,background .18s ease}
+button{font-weight:650}
+button:hover{border-color:rgba(86,177,255,.65)}
+button.primary,#sync{background:linear-gradient(105deg,#1765bd,#168d9b);border:1px solid rgba(111,207,255,.5);
+ box-shadow:0 5px 16px rgba(20,123,193,.22);color:white}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.controls{gap:9px}
+.controls button{font-size:.82rem}
+.daybar{padding:5px 3px}
+.daybar strong{font-size:.9rem;color:#d9ecff}
+.daybar button{width:42px;height:38px;font-size:1.2rem;background:rgba(20,48,78,.9)}
+#nav{background:rgba(5,15,28,.94);border-top:1px solid rgba(100,164,225,.25);
+ box-shadow:0 -10px 28px rgba(0,0,0,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+ padding:8px 7px calc(8px + env(safe-area-inset-bottom));gap:5px}
+#nav button{position:relative;border-radius:13px;color:#8da8c8;font-weight:650;transition:background .18s,color .18s}
+#nav button[aria-current=page]{color:#eaf6ff;background:linear-gradient(145deg,rgba(32,99,160,.45),rgba(17,57,79,.52));
+ border:1px solid rgba(89,177,255,.23);box-shadow:inset 0 1px rgba(255,255,255,.06)}
+#nav button[aria-current=page] span{color:#62c8ff;text-shadow:0 0 12px rgba(65,174,255,.55)}
+#nav span{font-size:1.25rem;margin-bottom:2px}
+.track{height:13px;background:rgba(67,94,126,.38);border:1px solid rgba(118,164,210,.12)}
+.bar{background:linear-gradient(90deg,#267fe0,#48c6ef 68%,#5be0b0);box-shadow:0 0 12px rgba(55,169,255,.28);transition:width .45s ease}
+.chartrow{margin:9px 0}
+table{border-collapse:separate;border-spacing:0;font-size:.82rem}
+td,th{border-bottom:1px solid rgba(105,157,218,.16);padding:10px 8px}
+th{color:#b9d7f4;font-weight:700}
+#history tr:last-child td{border-bottom:0}
+#status{color:#bfe7ff}
+.warn{color:#ffd08c}
+.filelabel{background:rgba(26,59,91,.9);border-color:rgba(87,165,226,.38)}
+footer{color:#7894b5;text-align:center;padding:8px 0}
+[hidden]{display:none!important}
+@media(min-width:650px){body{padding-top:24px}.tile{min-height:138px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
 </style></head><body><header><div><h1>Δραστηριότητα</h1><small>Προσωπικές μετρήσεις · έκδοση 0.5</small></div><button id="demo">Δοκιμή</button></header>
 <p id="mode">Τοπικά δεδομένα · χωρίς αποστολή στο διαδίκτυο</p>
 <section id="connection"><button id="connect" class="full">⌚ Πηγές ρολογιού</button><small id="sourceStatus">Δεν υπάρχουν εισαγόμενες μετρήσεις</small><label class="sub" for="todaySource">Πηγή</label><select class="full" id="todaySource" aria-label="Πηγή ημέρας"></select><button id="sync" class="primary full">↻ Εισαγωγή μετρήσεων</button></section><div id="daybar" class="daybar"><button id="dayPrev" aria-label="Προηγούμενη ημέρα">‹</button><strong id="dayText"></strong><button id="dayNext" aria-label="Επόμενη ημέρα">›</button></div><section id="filters"><h2>Περίοδος και πηγή</h2><div class="controls"><label>Πηγή<select id="source"></select></label><label>Από<input id="from" type="date"></label><label>Έως<input id="to" type="date"></label></div><div class="controls" style="margin-top:10px"><button data-days="1">Σήμερα</button><button data-days="7">7 ημέρες</button><button data-days="30">30 ημέρες</button><button data-days="365">365 ημέρες</button></div><p class="sub">Επιλέγεται μία πηγή κάθε φορά για αποφυγή διπλής προσμέτρησης. Ζώνη ώρας Ελλάδας.</p></section>
