@@ -79,6 +79,7 @@ object ActivityCloud {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val result = if (text.isBlank()) JSONObject() else JSONObject(text)
+            if (code == 401) throw SecurityException(result.optString("error").ifBlank { "Η σύνδεση έληξε. Συνδέσου ξανά." })
             if (code !in 200..299 || result.optBoolean("ok") == false || result.has("error")) {
                 throw IllegalStateException(result.optString("error").ifBlank { "Η υπηρεσία δεν απάντησε σωστά ($code)." })
             }
