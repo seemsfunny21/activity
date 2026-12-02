@@ -155,6 +155,6 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             Result.success()
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:SecurityException){Result.failure()}
-        catch(e:Exception){if(runAttemptCount<3)Result.retry() else Result.failure()}
+        catch(e:Exception){Result.retry()}
     }
 }
