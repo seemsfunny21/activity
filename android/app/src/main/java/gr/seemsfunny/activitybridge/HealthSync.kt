@@ -17,6 +17,7 @@ import java.time.Duration
 import java.time.Period
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatterBuilder
 import java.io.File
 
@@ -37,9 +38,10 @@ object HealthReader {
 
     suspend fun dailySteps(hc: HealthConnectClient, days: Long): JSONArray {
         require(days in 1..60)
-        val now = ZonedDateTime.now(ZoneId.systemDefault())
-        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay(now.zone).toInstant()
-        val end = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val now = ZonedDateTime.now(zone)
+        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay()
+        val end = LocalDateTime.now(zone)
         val result = hc.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(
                 metrics = setOf(StepsRecord.COUNT_TOTAL),
