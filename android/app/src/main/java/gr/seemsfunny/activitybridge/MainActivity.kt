@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
         val name = EditText(this).apply { hint = "Όνομα ή ψευδώνυμο"; setSingleLine(true) }
         val password = EditText(this).apply {
             hint = "PIN ή προσωπικός κωδικός"
-            singleLine = true
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val fields = LinearLayout(this).apply {
