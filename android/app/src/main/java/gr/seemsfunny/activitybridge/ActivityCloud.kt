@@ -49,6 +49,16 @@ object ActivityCloud {
 
     fun hasToken(context: Context): Boolean = !readToken(context).isNullOrBlank()
 
+    fun logout(context: Context) {
+        val token = readToken(context)
+        try {
+            if (token != null) request("member-accounts", JSONObject()
+                .put("action", "logout").put("memberToken", token))
+        } finally {
+            clearToken(context)
+        }
+    }
+
     private fun readToken(context: Context): String? {
         val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null) ?: return null
         return try {
