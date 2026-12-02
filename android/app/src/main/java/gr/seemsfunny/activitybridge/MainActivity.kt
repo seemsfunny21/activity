@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
             enableCloudBackground()
             return
         }
-        val name = EditText(this).apply { hint = "Όνομα ή ψευδώνυμο"; singleLine = true }
+        val name = EditText(this).apply { hint = "Όνομα ή ψευδώνυμο"; setSingleLine(true) }
         val password = EditText(this).apply {
             hint = "PIN ή προσωπικός κωδικός"
             singleLine = true
