@@ -102,6 +102,9 @@ object ActivityCloud {
     fun login(context: Context, name: String, password: String): String {
         val result = request("member-accounts", JSONObject()
             .put("action", "login").put("name", name).put("password", password))
+        if (result.optBoolean("mustChangePassword")) {
+            throw IllegalStateException("Πρώτα όρισε τον προσωπικό σου κωδικό μέσα από την Ποδηλασία και μετά σύνδεσε τη Δραστηριότητα.")
+        }
         val token = result.optString("memberToken")
         require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Η σύνδεση δεν επέστρεψε έγκυρο token." }
         saveToken(context, token)
