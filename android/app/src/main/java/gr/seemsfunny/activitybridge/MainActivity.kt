@@ -91,7 +91,13 @@ class MainActivity : ComponentActivity() {
         }
         button("Σύνδεση με την Ποδηλασία · βήματα") { connectVoltes() }
         button("Άμεσος συγχρονισμός βημάτων") { syncVoltesSteps() }
-        button("Αποσύνδεση από την Ποδηλασία") { ActivityCloud.clearToken(this); status.text = "Αποσυνδέθηκε ο λογαριασμός Ποδηλασίας." }
+        button("Αποσύνδεση από την Ποδηλασία") {
+            lifecycleScope.launch {
+                try { withContext(Dispatchers.IO) { ActivityCloud.logout(this@MainActivity) } }
+                catch (_: Exception) { ActivityCloud.clearToken(this@MainActivity) }
+                status.text = "Αποσυνδέθηκε ο λογαριασμός Ποδηλασίας."
+            }
+        }
         button("Δικαιώματα ανάγνωσης") { if (client != null) requestPermissions.launch(permissions) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
         button("Συγχρονισμός τελευταίων 7 ημερών") { sync(7) }
         button("Συγχρονισμός τελευταίων 30 ημερών") { sync(30) }
