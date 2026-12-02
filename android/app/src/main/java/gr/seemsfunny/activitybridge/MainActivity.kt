@@ -1,6 +1,7 @@
 package gr.seemsfunny.activitybridge
 
 import android.os.Bundle
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.widget.Button
@@ -112,8 +113,35 @@ class MainActivity : ComponentActivity() {
             client = HealthConnectClient.getOrCreate(this)
             status.text = "Δώσε δικαιώματα και επίλεξε συγχρονισμό. Αποθηκεύονται ιδιωτικά μόνο μετρήσεις που υπάρχουν στο Health Connect."
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
-        if (intent?.data?.scheme == "seemsfunnyactivity") connectVoltes()
+        handleConnectIntent(intent)
     }
+    private fun handleConnectIntent(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (uri.scheme != "seemsfunnyactivity" || uri.host != "connect") return
+        val code = uri.getQueryParameter("code")
+        incoming.data = null
+        if (code.isNullOrBlank()) {
+            connectVoltes()
+            return
+        }
+        if (!code.matches(Regex("^[0-9a-f]{64}$"))) {
+            status.text = "Ο σύνδεσμος σύνδεσης δεν είναι έγκυρος. Άνοιξε ξανά τη σύνδεση από την Ποδηλασία."
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                status.text = "Ασφαλής σύνδεση με το προφίλ της Ποδηλασίας..."
+                val member = withContext(Dispatchers.IO) {
+                    ActivityCloud.exchangePairCode(this@MainActivity, code)
+                }
+                status.text = "✓ Συνδέθηκε αυτόματα το προφίλ $member."
+                enableCloudBackground()
+            } catch (e: Exception) {
+                status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου."
+            }
+        }
+    }
+
     private fun connectVoltes() {
         if (ActivityCloud.hasToken(this)) {
             enableCloudBackground()
