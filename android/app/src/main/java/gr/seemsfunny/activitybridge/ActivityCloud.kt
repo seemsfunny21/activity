@@ -99,6 +99,16 @@ object ActivityCloud {
         }
     }
 
+    fun exchangePairCode(context: Context, code: String): String {
+        require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Ο σύνδεσμος σύνδεσης δεν είναι έγκυρος." }
+        val result = request("member-accounts", JSONObject()
+            .put("action", "exchangeActivityPairCode").put("pairCode", code))
+        val token = result.optString("memberToken")
+        require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Η σύνδεση δεν επέστρεψε έγκυρο token." }
+        saveToken(context, token)
+        return result.optJSONObject("member")?.optString("name").orEmpty()
+    }
+
     fun login(context: Context, name: String, password: String): String {
         val result = request("member-accounts", JSONObject()
             .put("action", "login").put("name", name).put("password", password))
