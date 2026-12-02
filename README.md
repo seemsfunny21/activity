@@ -56,11 +56,11 @@ node tests/index-syntax.test.cjs
 gradle -p android :app:assembleDebug --no-daemon
 ```
 
-**CI verification (2026-11-30):**
+**CI verification (2026-12-02):**
 - The web job passed: 26 core regression checks, 7 encrypted-backup checks, JavaScript syntax checks, and inline dashboard script parsing.
 - The Android debug APK built successfully using Android Gradle Plugin 8.10.1, Gradle 8.11.1, and compile SDK 36.
-- The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
-- GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.
+- The generated APK was inspected with `aapt dump permissions`: it contains `android.permission.INTERNET` for the authenticated Voltes daily-step sync, plus the required Health Connect permissions.
+- GitHub Actions uploads the APK as the `activity-bridge-debug` artifact and publishes it as the `latest` public GitHub Release asset. It is a debug build for device testing, not a Play Store/release-signed package.
 
 The Android debug APK is built at `android/app/build/outputs/apk/debug/app-debug.apk`. Every successful push to `main` also publishes the latest build as a public GitHub Release asset: [Download Activity APK](https://github.com/seemsfunny21/activity/releases/download/latest/activity.apk).
 
