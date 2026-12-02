@@ -1,13 +1,13 @@
 # Activity — smartwatch and personal activity viewer
 
-This project has three deliberately separate surfaces: a public demo, a private Android Health Connect app, and a private desktop import viewer. They are not a cloud-synchronized system.
+This project has three surfaces: a public demo, an Android Health Connect app that can securely pair with a signed-in Voltes cycling profile, and a desktop import viewer.
 
 ## Privacy and data boundaries
 
 - **Public GitHub Pages** (`https://seemsfunny21.github.io/activity/`) is demo-only. Real imports and exports are disabled outside the private loopback viewer. Do not enter real health data there.
-- **Android** reads only Health Connect record types for which the user has granted permission. History is kept in app-private storage. The manifest explicitly removes the Android `INTERNET` permission; the merged APK has been checked and contains no `android.permission.INTERNET`.
+- **Android** reads only Health Connect record types for which the user has granted permission. Local history is kept in app-private storage. When the user explicitly pairs Activity from their signed-in Voltes profile, only daily aggregate step totals are sent to Voltes for rewards; heart rate, sleep, oxygen saturation, calories, GPS routes and other private history are not uploaded.
 - **Desktop** runs a local server bound to `127.0.0.1:8765`. Imported records remain in memory for that session; they are not saved automatically. Export an encrypted `.activity` backup before closing the viewer.
-- No personal health data is sent to Voltes, the shared Supabase project, the public repository, or the GitHub Pages demo. The links from the applications launcher and Voltes menu are navigation links to the public demo only.
+- Pairing uses a random, single-use code that expires after five minutes. The APK exchanges it for a member session and stores that session encrypted with Android Keystore. No member password is sent to or stored in Activity.
 
 Never commit real health records, exports, backups, passwords, or screenshots containing personal health information.
 
@@ -16,8 +16,8 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 ### Android / Health Connect
 
 - Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
-- Manual sync for the latest 7 or 30 days.
-- Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
+- Manual local sync for the latest 7 or 30 days; when paired with Voltes, daily aggregate step totals are uploaded for automatic rewards.
+- Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. When a Voltes account is paired and Health Connect background permission is granted, the worker also syncs daily aggregate steps to the matching member. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
 - Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
 - The Android bridge identifies a source by the originating app package, not by a verified physical watch model.
 - Sleep is represented as session duration, not validated sleep stages.
@@ -34,7 +34,7 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 - Health Connect Biking sessions are imported locally when the source app publishes them. The Activity dashboard lists those sessions and can fill the ride interval automatically.
 - Heart-rate samples are matched to the selected ride interval using a separately selected source (for example, GloryFit). Manual start/end entry remains available as a fallback.
 - To connect Strava on Android: Strava → You → Settings → Manage Apps and Devices → Health Connect, then enable the connection and grant the relevant permissions. Strava documents syncing GPS activity time, distance, and calories to Health Connect. Activity still depends on Health Connect exposing a Biking session and associated distance records for that activity.
-- Only Biking sessions are classified as cycling; walking/running are not included. No exercise GPS route is read. There is no direct Strava OAuth/API connection and no health data is sent to Voltes or shared Supabase.
+- Only Biking sessions are classified as cycling; walking/running are not included. No exercise GPS route is read. There is no direct Strava OAuth/API connection. Only daily aggregate steps are sent to Voltes for the steps reward.
 - Apple Health XML / JSON may contain cycling distance when the source export provides it; Apple Health import remains file-based.
 
 ## Watch compatibility
@@ -62,7 +62,7 @@ gradle -p android :app:assembleDebug --no-daemon
 - The generated APK was inspected with `aapt dump permissions`: it contains the required Health Connect permissions and **does not contain `android.permission.INTERNET`**. `ACCESS_NETWORK_STATE` is present, but that permission does not grant internet access.
 - GitHub Actions uploaded the APK as the `activity-bridge-debug` artifact. It is a debug build for device testing, not a Play Store/release-signed package.
 
-The Android debug APK is expected at `android/app/build/outputs/apk/debug/app-debug.apk`.
+The Android debug APK is built at `android/app/build/outputs/apk/debug/app-debug.apk`. Every successful push to `main` also publishes the latest build as a public GitHub Release asset: [Download Activity APK](https://github.com/seemsfunny21/activity/releases/download/latest/activity.apk).
 
 ## Still requires physical-device acceptance
 
@@ -72,6 +72,6 @@ The Android debug APK is expected at `android/app/build/outputs/apk/debug/app-de
 - Verify manual sync, the approximate background schedule, local history retention, and encrypted backup/restore on real devices.
 - Watch-specific metric coverage is unknown until tested with the actual watch and its companion app.
 
-For a stable release/update path, a private release-signing key must be configured; the current APK is debug-signed.
+The published APK is currently debug-signed for direct testing and installation. For Google Play distribution, configure a private release-signing key and a production release build.
 
 This is a personal activity viewer, not a medical device.
