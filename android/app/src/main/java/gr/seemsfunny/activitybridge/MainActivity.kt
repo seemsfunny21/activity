@@ -111,10 +111,20 @@ class MainActivity : ComponentActivity() {
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.rgb(7,17,31)); clipToPadding = false; addView(root) })
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
-            status.text = "Δώσε δικαιώματα και επίλεξε συγχρονισμό. Αποθηκεύονται ιδιωτικά μόνο μετρήσεις που υπάρχουν στο Health Connect."
+            status.text = if (ActivityCloud.hasToken(this)) {
+                "Ο λογαριασμός της Ποδηλασίας είναι ήδη συνδεδεμένος. Έλεγξε τα δικαιώματα Health Connect και τον συγχρονισμό."
+            } else {
+                "Για να συνδεθείς αυτόματα, άνοιξε την Ποδηλασία και πάτησε «Σύνδεση Activity με το προφίλ μου»."
+            }
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleConnectIntent(intent)
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleConnectIntent(intent)
+    }
+
     private fun handleConnectIntent(incoming: Intent?) {
         val uri = incoming?.data ?: return
         if (uri.scheme != "seemsfunnyactivity" || uri.host != "connect") return
@@ -144,45 +154,11 @@ class MainActivity : ComponentActivity() {
 
     private fun connectVoltes() {
         if (ActivityCloud.hasToken(this)) {
+            status.text = "Ο λογαριασμός της Ποδηλασίας είναι ήδη συνδεδεμένος."
             enableCloudBackground()
             return
         }
-        val name = EditText(this).apply { hint = "Όνομα ή ψευδώνυμο"; setSingleLine(true) }
-        val password = EditText(this).apply {
-            hint = "PIN ή προσωπικός κωδικός"
-            setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 8, 48, 0)
-            addView(name)
-            addView(password)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Σύνδεση μέλους Ποδηλασίας")
-            .setMessage("Χρησιμοποίησε τα ίδια στοιχεία σύνδεσης με το προφίλ σου στην Ποδηλασία.")
-            .setView(fields)
-            .setNegativeButton("Ακύρωση", null)
-            .setPositiveButton("Σύνδεση") { _, _ ->
-                val user = name.text.toString().trim()
-                val secret = password.text.toString()
-                password.text.clear()
-                if (user.length < 2 || secret.length < 4) {
-                    status.text = "Συμπλήρωσε όνομα και έγκυρο PIN ή κωδικό."
-                    return@setPositiveButton
-                }
-                lifecycleScope.launch {
-                    try {
-                        status.text = "Σύνδεση στον λογαριασμό Ποδηλασίας..."
-                        val member = withContext(Dispatchers.IO) { ActivityCloud.login(this@MainActivity, user, secret) }
-                        status.text = "Συνδέθηκε το προφίλ $member. Έλεγχος δικαιωμάτων βημάτων..."
-                        enableCloudBackground()
-                    } catch (e: Exception) {
-                        status.text = e.message ?: "Αποτυχία σύνδεσης."
-                    }
-                }
-            }.show()
+        status.text = "Για αυτόματη σύνδεση, επέστρεψε στην Ποδηλασία και πάτησε «Σύνδεση Activity με το προφίλ μου». Δεν χρειάζεται να πληκτρολογήσεις όνομα ή PIN εδώ."
     }
     private fun enableCloudBackground() {
         val hc = client
