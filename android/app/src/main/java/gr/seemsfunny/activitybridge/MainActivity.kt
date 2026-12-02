@@ -51,6 +51,11 @@ class MainActivity : ComponentActivity() {
         status.text = "Επιτράπηκαν " + granted.intersect(permissions).size + " από " + permissions.size + " τύπους μετρήσεων."
     }
     private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
+    private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        if (stepsPermission in granted) enableCloudBackground()
+        else status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων από το Health Connect."
+    }
     private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if(backgroundPermission in granted) scheduleSync() else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
     }
@@ -84,6 +89,9 @@ class MainActivity : ComponentActivity() {
             val b = Button(this).apply { text = label; textSize = 14f; isAllCaps = false; letterSpacing = 0.01f; setTextColor(Color.rgb(239,248,255)); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(24,91,157),Color.rgb(17,119,133))).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1),Color.rgb(61,143,191)) }; elevation = dp(3).toFloat(); minimumHeight = dp(56); setPadding(dp(12),dp(10),dp(12),dp(10)); setOnClickListener { action() } }
             root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
         }
+        button("Σύνδεση με την Ποδηλασία · βήματα") { connectVoltes() }
+        button("Άμεσος συγχρονισμός βημάτων") { syncVoltesSteps() }
+        button("Αποσύνδεση από την Ποδηλασία") { ActivityCloud.clearToken(this); status.text = "Αποσυνδέθηκε ο λογαριασμός Ποδηλασίας." }
         button("Δικαιώματα ανάγνωσης") { if (client != null) requestPermissions.launch(permissions) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
         button("Συγχρονισμός τελευταίων 7 ημερών") { sync(7) }
         button("Συγχρονισμός τελευταίων 30 ημερών") { sync(30) }
@@ -98,6 +106,85 @@ class MainActivity : ComponentActivity() {
             client = HealthConnectClient.getOrCreate(this)
             status.text = "Δώσε δικαιώματα και επίλεξε συγχρονισμό. Αποθηκεύονται ιδιωτικά μόνο μετρήσεις που υπάρχουν στο Health Connect."
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
+        if (intent?.data?.scheme == "seemsfunnyactivity") connectVoltes()
+    }
+    private fun connectVoltes() {
+        if (ActivityCloud.hasToken(this)) {
+            enableCloudBackground()
+            return
+        }
+        val name = EditText(this).apply { hint = "Όνομα ή ψευδώνυμο"; singleLine = true }
+        val password = EditText(this).apply {
+            hint = "PIN ή προσωπικός κωδικός"
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 8, 48, 0)
+            addView(name)
+            addView(password)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Σύνδεση μέλους Ποδηλασίας")
+            .setMessage("Χρησιμοποίησε τα ίδια στοιχεία σύνδεσης με το προφίλ σου στην Ποδηλασία.")
+            .setView(fields)
+            .setNegativeButton("Ακύρωση", null)
+            .setPositiveButton("Σύνδεση") { _, _ ->
+                val user = name.text.toString().trim()
+                val secret = password.text.toString()
+                password.text.clear()
+                if (user.length < 2 || secret.length < 4) {
+                    status.text = "Συμπλήρωσε όνομα και έγκυρο PIN ή κωδικό."
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    try {
+                        status.text = "Σύνδεση στον λογαριασμό Ποδηλασίας..."
+                        val member = withContext(Dispatchers.IO) { ActivityCloud.login(this@MainActivity, user, secret) }
+                        status.text = "Συνδέθηκε το προφίλ $member. Έλεγχος δικαιωμάτων βημάτων..."
+                        enableCloudBackground()
+                    } catch (e: Exception) {
+                        status.text = e.message ?: "Αποτυχία σύνδεσης."
+                    }
+                }
+            }.show()
+    }
+    private fun enableCloudBackground() {
+        val hc = client
+        if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
+        if (hc.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+            status.text = "Η συσκευή δεν υποστηρίζει αυτόματο συγχρονισμό Health Connect στο παρασκήνιο."
+            return
+        }
+        lifecycleScope.launch {
+            val granted = hc.permissionController.getGrantedPermissions()
+            if (stepsPermission !in granted) {
+                requestCloudSteps.launch(setOf(stepsPermission))
+                return@launch
+            }
+            if (backgroundPermission in granted) scheduleSync()
+            else requestBackground.launch(setOf(backgroundPermission))
+        }
+    }
+    private fun syncVoltesSteps() {
+        val hc = client
+        if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
+        if (!ActivityCloud.hasToken(this)) { connectVoltes(); return }
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                if (stepsPermission !in granted) {
+                    requestCloudSteps.launch(setOf(stepsPermission))
+                    return@launch
+                }
+                status.text = "Συγχρονισμός ημερήσιων βημάτων με την Ποδηλασία..."
+                val saved = withContext(Dispatchers.IO) { ActivityCloud.syncDailySteps(this@MainActivity, hc, 7) }
+                status.text = "✓ Συγχρονίστηκαν $saved ημερήσια σύνολα βημάτων."
+            } catch (e: Exception) {
+                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων."
+            }
+        }
     }
     private var busy=false
     private fun sync(days: Long) {
