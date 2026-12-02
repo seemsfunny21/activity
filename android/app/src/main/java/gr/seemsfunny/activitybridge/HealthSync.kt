@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.CoroutineWorker
@@ -13,6 +14,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.Duration
+import java.time.Period
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatterBuilder
 import java.io.File
 
@@ -29,6 +33,28 @@ object HealthReader {
             if (next != null && next == token) error("Repeated page token")
             token = next
         } while (token != null)
+    }
+
+    suspend fun dailySteps(hc: HealthConnectClient, days: Long): JSONArray {
+        require(days in 1..60)
+        val now = ZonedDateTime.now(ZoneId.systemDefault())
+        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay(now.zone).toInstant()
+        val end = Instant.now()
+        val result = hc.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(start, end),
+                timeRangeSlicer = Period.ofDays(1)
+            )
+        )
+        val rows = JSONArray()
+        result.forEach { bucket ->
+            val total = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
+            rows.put(JSONObject()
+                .put("date", bucket.startTime.toLocalDate().toString())
+                .put("steps", total.coerceIn(0L, 100000L)))
+        }
+        return rows
     }
 
     suspend fun collect(hc: HealthConnectClient, days: Long): JSONArray {
@@ -121,6 +147,9 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
             val rows=HealthReader.collect(hc,7)
             PrivateStore.merge(applicationContext,rows,generation,true)
+            if (ActivityCloud.hasToken(applicationContext)) {
+                ActivityCloud.syncDailySteps(applicationContext, hc, 7)
+            }
             Result.success()
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:SecurityException){Result.failure()}
