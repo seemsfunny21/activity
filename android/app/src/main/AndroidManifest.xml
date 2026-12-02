@@ -12,7 +12,7 @@
     <queries><package android:name="com.google.android.apps.healthdata"/></queries>
     <application android:label="Δραστηριότητα – Health Connect" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/ActivityTheme">
         <activity android:name=".DashboardActivity" android:exported="false"/>
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
