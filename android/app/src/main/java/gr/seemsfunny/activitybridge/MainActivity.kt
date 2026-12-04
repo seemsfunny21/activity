@@ -46,16 +46,33 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private var client: HealthConnectClient? = null
     private var pending: String? = null
+    private var pendingCloudSync = false
+    private var permissionCheckInProgress = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
     private val requestPermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        status.text = "Επιτράπηκαν " + granted.intersect(permissions).size + " από " + permissions.size + " τύπους μετρήσεων."
+        status.text = if (stepsPermission in granted) {
+            "✓ Η άδεια βημάτων είναι ενεργή. Επιτράπηκαν ${granted.intersect(permissions).size} από ${permissions.size} τύπους μετρήσεων."
+        } else {
+            "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Μπορείς να την ενεργοποιήσεις από τα δικαιώματα Health Connect."
+        }
+        refreshPermissionStatus(false)
     }
     private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        if (stepsPermission in granted) enableCloudBackground()
-        else status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων από το Health Connect."
+        if (stepsPermission in granted) {
+            if (pendingCloudSync) {
+                pendingCloudSync = false
+                syncVoltesSteps()
+            } else {
+                enableCloudBackground()
+            }
+        } else {
+            pendingCloudSync = false
+            status.text = "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Ο συγχρονισμός δεν ξεκίνησε."
+        }
+        refreshPermissionStatus(false)
     }
     private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if(backgroundPermission in granted) scheduleSync() else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
@@ -117,8 +134,42 @@ class MainActivity : ComponentActivity() {
                 "Για να συνδεθείς αυτόματα, άνοιξε την Ποδηλασία και πάτησε «Σύνδεση Activity με το προφίλ μου»."
             }
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
+        refreshPermissionStatus(false)
         handleConnectIntent(intent)
     }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissionStatus(true)
+    }
+
+    private fun refreshPermissionStatus(showStatus: Boolean) {
+        val hc = client ?: return
+        if (permissionCheckInProgress) return
+        permissionCheckInProgress = true
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                val stepsOk = stepsPermission in granted
+                val backgroundOk = backgroundPermission in granted
+                if (showStatus && !isFinishing) {
+                    status.text = when {
+                        !stepsOk -> "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός βημάτων» για να ζητηθεί ξανά."
+                        ActivityCloud.hasToken(this@MainActivity) && backgroundOk ->
+                            "✓ Health Connect: άδεια βημάτων ενεργή. Ο λογαριασμός Ποδηλασίας είναι συνδεδεμένος."
+                        ActivityCloud.hasToken(this@MainActivity) ->
+                            "✓ Η άδεια βημάτων είναι ενεργή. Για αυτόματο βραδινό συγχρονισμό χρειάζεται και άδεια παρασκηνίου."
+                        else -> "✓ Η άδεια ανάγνωσης βημάτων είναι ενεργή στο Health Connect."
+                    }
+                }
+            } catch (_: Exception) {
+                if (showStatus && !isFinishing) status.text = "Δεν ήταν δυνατός ο έλεγχος δικαιωμάτων Health Connect."
+            } finally {
+                permissionCheckInProgress = false
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -185,6 +236,8 @@ class MainActivity : ComponentActivity() {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
+                    pendingCloudSync = true
+                    status.text = "Λείπει η άδεια βημάτων. Άνοιγμα δικαιωμάτων Health Connect..."
                     requestCloudSteps.launch(setOf(stepsPermission))
                     return@launch
                 }
