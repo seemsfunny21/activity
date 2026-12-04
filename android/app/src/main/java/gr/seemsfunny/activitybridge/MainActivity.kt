@@ -134,7 +134,6 @@ class MainActivity : ComponentActivity() {
                 "Για να συνδεθείς αυτόματα, άνοιξε την Ποδηλασία και πάτησε «Σύνδεση Activity με το προφίλ μου»."
             }
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
-        refreshPermissionStatus(false)
         handleConnectIntent(intent)
     }
 
