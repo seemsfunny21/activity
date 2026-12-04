@@ -76,6 +76,10 @@ footer{color:#7894b5;text-align:center;padding:8px 0}
 @media(min-width:650px){body{padding-top:24px}.tile{min-height:138px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
+
+/* Center-first typography. Existing explicit left/right rules remain for readable tables, long instructions and icon-led rows. */
+body { text-align: center; }
+.tile { text-align: center; }
 </style></head><body><header><div><h1>Δραστηριότητα</h1><small>Προσωπικές μετρήσεις · έκδοση 0.5</small></div><button id="demo">Δοκιμή</button></header>
 <p id="mode">Τοπικά δεδομένα · χωρίς αποστολή στο διαδίκτυο</p>
 <section id="connection"><button id="connect" class="full">⌚ Πηγές ρολογιού</button><small id="sourceStatus">Δεν υπάρχουν εισαγόμενες μετρήσεις</small><label class="sub" for="todaySource">Πηγή</label><select class="full" id="todaySource" aria-label="Πηγή ημέρας"></select><button id="sync" class="primary full">↻ Εισαγωγή μετρήσεων</button></section><div id="daybar" class="daybar"><button id="dayPrev" aria-label="Προηγούμενη ημέρα">‹</button><strong id="dayText"></strong><button id="dayNext" aria-label="Επόμενη ημέρα">›</button></div><section id="filters"><h2>Περίοδος και πηγή</h2><div class="controls"><label>Πηγή<select id="source"></select></label><label>Από<input id="from" type="date"></label><label>Έως<input id="to" type="date"></label></div><div class="controls" style="margin-top:10px"><button data-days="1">Σήμερα</button><button data-days="7">7 ημέρες</button><button data-days="30">30 ημέρες</button><button data-days="365">365 ημέρες</button></div><p class="sub">Επιλέγεται μία πηγή κάθε φορά για αποφυγή διπλής προσμέτρησης. Ζώνη ώρας Ελλάδας.</p></section>
