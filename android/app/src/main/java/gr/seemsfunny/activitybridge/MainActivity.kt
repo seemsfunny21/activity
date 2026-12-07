@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var client: HealthConnectClient? = null
     private var pending: String? = null
     private var pendingCloudSync = false
+    private var pendingZeldaConnect = false
     private var permissionCheckInProgress = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
@@ -64,14 +65,20 @@ class MainActivity : ComponentActivity() {
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (stepsPermission in granted) {
-            if (pendingCloudSync) {
-                pendingCloudSync = false
-                syncVoltesSteps()
-            } else {
-                enableCloudBackground()
+            when {
+                pendingZeldaConnect -> {
+                    pendingZeldaConnect = false
+                    connectZelda()
+                }
+                pendingCloudSync -> {
+                    pendingCloudSync = false
+                    syncVoltesSteps()
+                }
+                else -> enableCloudBackground()
             }
         } else {
             pendingCloudSync = false
+            pendingZeldaConnect = false
             status.text = "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Ο συγχρονισμός δεν ξεκίνησε."
         }
         refreshPermissionStatus(false)
@@ -242,6 +249,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
+                    pendingZeldaConnect = true
                     status.text = "Λείπει η άδεια βημάτων στο Health Connect."
                     requestCloudSteps.launch(setOf(stepsPermission))
                     return@launch
