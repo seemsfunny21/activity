@@ -52,8 +52,13 @@ object ActivityCloud {
     fun logout(context: Context) {
         val token = readToken(context)
         try {
-            if (token != null) request("member-accounts", JSONObject()
-                .put("action", "logout").put("memberToken", token))
+            if (token != null) {
+                runCatching {
+                    request("activity-sync", JSONObject().put("action", "revokeZelda"), token)
+                }
+                request("member-accounts", JSONObject()
+                    .put("action", "logout").put("memberToken", token))
+            }
         } finally {
             clearToken(context)
         }
