@@ -3,6 +3,7 @@ package gr.seemsfunny.activitybridge
 import android.os.Bundle
 import android.content.Intent
 import android.graphics.Color
+import android.util.Log
 import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.LinearLayout
@@ -250,18 +251,50 @@ class MainActivity : ComponentActivity() {
     }
     private var busy=false
     private fun sync(days: Long) {
-        val hc=client?:return
-        if(busy)return
-        busy=true
+        val hc = client ?: run {
+            status.text = "Το Health Connect δεν είναι διαθέσιμο."
+            return
+        }
+        if (busy) return
+        busy = true
         lifecycleScope.launch {
+            var stage = "έλεγχος δικαιωμάτων"
             try {
-                status.text="Ανάγνωση μετρήσεων..."
-                val generation=PrivateStore.generation(this@MainActivity)
-                val result=withContext(Dispatchers.IO){PrivateStore.merge(this@MainActivity,HealthReader.collect(hc,days),generation)}
-                status.text="Σύνολο ιστορικού: "+result.getJSONArray("records").length()+" εγγραφές."
-            } catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){status.text="Αποτυχία ανάγνωσης. Έλεγξε τις άδειες και την περίοδο."}
-            finally{busy=false}
+                status.text = "Έλεγχος δικαιωμάτων Health Connect..."
+                val granted = hc.permissionController.getGrantedPermissions()
+                val missing = permissions - granted
+                if (stepsPermission !in granted) {
+                    throw SecurityException("Δεν έχει δοθεί άδεια ανάγνωσης βημάτων.")
+                }
+
+                val generation = PrivateStore.generation(this@MainActivity)
+                stage = "ανάγνωση δεδομένων Health Connect"
+                status.text = "Ανάγνωση μετρήσεων τελευταίων $days ημερών..."
+                val incoming = withContext(Dispatchers.IO) {
+                    HealthReader.collect(hc, days)
+                }
+
+                stage = "αποθήκευση τοπικού ιστορικού"
+                status.text = "Αποθήκευση ${incoming.length()} εγγραφών..."
+                val result = withContext(Dispatchers.IO) {
+                    PrivateStore.merge(this@MainActivity, incoming, generation)
+                }
+                val total = result.getJSONArray("records").length()
+                val permissionNote = if (missing.isEmpty()) "" else
+                    "\\nΠροσοχή: λείπουν ${missing.size} άδειες για άλλες μετρήσεις."
+                status.text = "✓ Ο συγχρονισμός ολοκληρώθηκε.\\nΝέες/εισαγόμενες εγγραφές: ${incoming.length()}\\nΣύνολο τοπικού ιστορικού: $total$permissionNote"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ActivityHealthSync", "Manual sync failed during $stage", e)
+                val kind = e.javaClass.simpleName.ifBlank { "Exception" }
+                val detail = (e.message ?: "Δεν δόθηκαν λεπτομέρειες από το Android.")
+                    .replace(Regex("\\s+"), " ")
+                    .take(180)
+                status.text = "✕ Αποτυχία στο στάδιο: $stage\\n$kind: $detail\\nΔεν διαγράφηκαν υπάρχοντα δεδομένα."
+            } finally {
+                busy = false
+            }
         }
     }
     private fun enableBackground(){
