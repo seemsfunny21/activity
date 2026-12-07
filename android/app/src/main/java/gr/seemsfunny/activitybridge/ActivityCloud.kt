@@ -128,4 +128,12 @@ object ActivityCloud {
         val payload = JSONObject().put("action", "sync").put("days", daily)
         return request("activity-sync", payload, token).optInt("saved")
     }
+    fun createZeldaPairUrl(context: Context): String {
+        val token = readToken(context)
+            ?: throw IllegalStateException("Συνδέσου πρώτα με τον λογαριασμό της Ποδηλασίας.")
+        val result = request("activity-sync", JSONObject().put("action", "createZeldaPairCode"), token)
+        val code = result.optString("pairCode")
+        require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Δεν δημιουργήθηκε έγκυρος σύνδεσμος Zelda." }
+        return "https://seemsfunny21.github.io/zeldatraveler/#pair=" + code
+    }
 }
