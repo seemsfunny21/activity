@@ -26,14 +26,18 @@ object HealthReader {
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
 
     private suspend inline fun <reified T : Record> read(hc: HealthConnectClient, filter: TimeRangeFilter, consume: (T) -> Unit) {
-        var token: String? = null
-        do {
-            val result = hc.readRecords(ReadRecordsRequest(T::class, timeRangeFilter = filter, pageToken = token))
-            result.records.forEach(consume)
-            val next = result.pageToken?.takeIf { it.isNotBlank() }
-            if (next != null && next == token) error("Repeated page token")
-            token = next
-        } while (token != null)
+        try {
+            var token: String? = null
+            do {
+                val result = hc.readRecords(ReadRecordsRequest(T::class, timeRangeFilter = filter, pageToken = token))
+                result.records.forEach(consume)
+                val next = result.pageToken?.takeIf { it.isNotBlank() }
+                if (next != null && next == token) error("Repeated page token")
+                token = next
+            } while (token != null)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Health Connect ${T::class.simpleName}: ${e.message ?: "invalid time range or record"}", e)
+        }
     }
 
     suspend fun dailySteps(hc: HealthConnectClient, days: Long): JSONArray {
@@ -60,10 +64,13 @@ object HealthReader {
     }
 
     suspend fun collect(hc: HealthConnectClient, days: Long): JSONArray {
+        require(days in 1..60) { "Η περίοδος συγχρονισμού πρέπει να είναι 1–60 ημέρες." }
         val granted = hc.permissionController.getGrantedPermissions()
         require(granted.intersect(permissions).isNotEmpty())
-                val end = Instant.now()
-                val filter = TimeRangeFilter.between(end.minus(Duration.ofDays(days)), end)
+        val end = Instant.now()
+        val start = end.minusSeconds(Math.multiplyExact(days, 86400L))
+        require(start.isBefore(end)) { "Invalid sync interval: start=$start end=$end" }
+        val filter = TimeRangeFilter.between(start, end)
                 val result = JSONArray()
                 val formatter = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
                 fun add(record: Record, type: String, start: Instant, finish: Instant, value: Double, suffix: String = "") {
