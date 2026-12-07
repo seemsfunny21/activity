@@ -2,6 +2,7 @@ package gr.seemsfunny.activitybridge
 
 import android.os.Bundle
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.util.Log
 import android.graphics.drawable.GradientDrawable
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
             root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
         }
         button("Σύνδεση με την Ποδηλασία · βήματα") { connectVoltes() }
+        button("Σύνδεση με Zelda Traveler") { connectZelda() }
         button("Άμεσος συγχρονισμός βημάτων") { syncVoltesSteps() }
         button("Αποσύνδεση από την Ποδηλασία") {
             lifecycleScope.launch {
@@ -228,6 +230,35 @@ class MainActivity : ComponentActivity() {
             else requestBackground.launch(setOf(backgroundPermission))
         }
     }
+    private fun connectZelda() {
+        val hc = client
+        if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
+        if (!ActivityCloud.hasToken(this)) {
+            status.text = "Σύνδεσε πρώτα την Ποδηλασία. Η ίδια σύνδεση θα χρησιμοποιηθεί και για το Zelda."
+            connectVoltes()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                if (stepsPermission !in granted) {
+                    status.text = "Λείπει η άδεια βημάτων στο Health Connect."
+                    requestCloudSteps.launch(setOf(stepsPermission))
+                    return@launch
+                }
+                status.text = "Ενημέρωση ημερήσιων βημάτων και ασφαλής σύνδεση Zelda..."
+                val link = withContext(Dispatchers.IO) {
+                    ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                    ActivityCloud.createZeldaPairUrl(this@MainActivity)
+                }
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                status.text = "Άνοιξε το Zelda Traveler. Η σύνδεση ολοκληρώνεται αυτόματα και χρειάζεται να γίνει μόνο μία φορά."
+            } catch (e: Exception) {
+                status.text = e.message ?: "Δεν ήταν δυνατή η σύνδεση με το Zelda Traveler."
+            }
+        }
+    }
+
     private fun syncVoltesSteps() {
         val hc = client
         if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
