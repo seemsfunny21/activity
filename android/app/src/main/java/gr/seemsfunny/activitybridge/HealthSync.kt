@@ -154,11 +154,12 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             val generation=PrivateStore.generation(applicationContext)
             val hc=HealthConnectClient.getOrCreate(applicationContext)
             if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
-            val rows=HealthReader.collect(hc,7)
-            PrivateStore.merge(applicationContext,rows,generation,true)
+            // Keep the cloud step feed flowing even if an unrelated local metric read fails.
             if (ActivityCloud.hasToken(applicationContext)) {
                 ActivityCloud.syncDailySteps(applicationContext, hc, 7)
             }
+            val rows=HealthReader.collect(hc,7)
+            PrivateStore.merge(applicationContext,rows,generation,true)
             Result.success()
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:SecurityException){Result.failure()}
