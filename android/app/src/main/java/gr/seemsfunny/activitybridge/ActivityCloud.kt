@@ -76,7 +76,8 @@ object ActivityCloud {
     suspend fun syncZeldaDailySteps(context: Context, client: HealthConnectClient, days: Long = 7): Int {
         val token = readZeldaDeviceToken(context) ?: throw IllegalStateException("Δεν έχει συνδεθεί λογαριασμός Zelda στο Activity.")
         val daily = HealthReader.dailySteps(client, days)
-        if (daily.length() == 0) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
+        val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
+        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
         return request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token).optInt("saved")
     }
 
@@ -176,7 +177,8 @@ object ActivityCloud {
         readZeldaDeviceToken(context)?.let { destinations.add("zelda-device" to it) }
         if (destinations.isEmpty()) throw IllegalStateException("Δεν εντοπίστηκαν συνδεδεμένες εφαρμογές. Άνοιξε τις εφαρμογές σου και ενεργοποίησε τη σύνδεση με το Activity.")
         val daily = HealthReader.dailySteps(client, days)
-        if (daily.length() == 0) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
+        val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
+        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
         var successful = 0
         var totalSaved = 0
         val failures = JSONArray()
@@ -203,7 +205,8 @@ object ActivityCloud {
     suspend fun syncDailySteps(context: Context, client: HealthConnectClient, days: Long = 7): Int {
         val token = readToken(context) ?: throw IllegalStateException("Συνδέσου πρώτα με τον λογαριασμό της Ποδηλασίας.")
         val daily = HealthReader.dailySteps(client, days)
-        if (daily.length() == 0) return 0
+        val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
+        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
         val payload = JSONObject().put("action", "sync").put("days", daily)
         return request("activity-sync", payload, token).optInt("saved")
     }
