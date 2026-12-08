@@ -5,7 +5,6 @@ import android.util.AtomicFile
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
-import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.CoroutineWorker
@@ -14,10 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.Duration
-import java.time.Period
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatterBuilder
 import java.io.File
 
