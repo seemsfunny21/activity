@@ -12,11 +12,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.HealthConnectFeatures
 import androidx.work.*
-import java.util.concurrent.TimeUnit
-import java.time.ZonedDateTime
-import java.time.ZoneId
 import android.app.AlertDialog
 import android.widget.EditText
 import android.text.InputType
@@ -32,7 +28,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
-import java.time.Duration
 import java.time.format.DateTimeFormatterBuilder
 
 class PrivacyActivity : ComponentActivity() {
@@ -60,7 +55,6 @@ class MainActivity : ComponentActivity() {
         }
         refreshPermissionStatus(false)
     }
-    private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (stepsPermission in granted) {
@@ -76,12 +70,6 @@ class MainActivity : ComponentActivity() {
             status.text = "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Ο συγχρονισμός δεν ξεκίνησε."
         }
         refreshPermissionStatus(false)
-    }
-    private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        if(backgroundPermission in granted) {
-            scheduleSync()
-            updateConnectedAppsStatus()
-        } else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
     }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val data = pending
@@ -151,14 +139,9 @@ class MainActivity : ComponentActivity() {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 val stepsOk = stepsPermission in granted
-                val backgroundOk = backgroundPermission in granted
                 if (showStatus && !isFinishing) {
-                    status.text = if (!stepsOk) {
-                        "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός» για να ζητηθεί ξανά."
-                    } else {
-                        updateConnectedAppsStatus()
-                        return@launch
-                    }
+                    if (!stepsOk) status.text = "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός» για να ζητηθεί ξανά."
+                    else updateConnectedAppsStatus()
                 }
             } catch (_: Exception) {
                 if (showStatus && !isFinishing) status.text = "Δεν ήταν δυνατός ο έλεγχος δικαιωμάτων Health Connect."
@@ -210,23 +193,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         status.text = "Άνοιξε την εφαρμογή που θέλεις να συνδέσεις και ενεργοποίησε από τις ρυθμίσεις της τη σύνδεση με το Activity."
-    }
-    private fun enableCloudBackground() {
-        val hc = client
-        if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
-        if (hc.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
-            status.text = "Η συσκευή δεν υποστηρίζει αυτόματο συγχρονισμό Health Connect στο παρασκήνιο."
-            return
-        }
-        lifecycleScope.launch {
-            val granted = hc.permissionController.getGrantedPermissions()
-            if (stepsPermission !in granted) {
-                requestCloudSteps.launch(setOf(stepsPermission))
-                return@launch
-            }
-            if (backgroundPermission in granted) scheduleSync()
-            else requestBackground.launch(setOf(backgroundPermission))
-        }
     }
     private fun syncVoltesSteps() {
         val hc = client
@@ -308,25 +274,6 @@ class MainActivity : ComponentActivity() {
                 busy = false
             }
         }
-    }
-    private fun enableBackground(){
-        val hc=client?:return
-        if(hc.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)!=HealthConnectFeatures.FEATURE_STATUS_AVAILABLE){status.text="Η συσκευή δεν υποστηρίζει ανάγνωση στο παρασκήνιο.";return}
-        lifecycleScope.launch {
-            val granted=hc.permissionController.getGrantedPermissions()
-            if(granted.intersect(permissions).isEmpty()){status.text="Δώσε πρώτα άδεια στις μετρήσεις.";return@launch}
-            if(backgroundPermission in granted)scheduleSync() else requestBackground.launch(setOf(backgroundPermission))
-        }
-    }
-    private fun scheduleSync(){
-        val now=ZonedDateTime.now(ZoneId.of("Europe/Athens"))
-        var next=now.toLocalDate().atTime(22,0).atZone(now.zone)
-        if(!next.isAfter(now))next=next.plusDays(1)
-        val delay=Duration.between(now,next).toMillis()
-        val work=PeriodicWorkRequestBuilder<HealthSyncWorker>(24,TimeUnit.HOURS).setInitialDelay(delay,TimeUnit.MILLISECONDS).build()
-        PrivateStore.setEnabled(this,true)
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork("activity-night-sync",ExistingPeriodicWorkPolicy.UPDATE,work)
-        status.text="Προγραμματίστηκε ημερήσιος συγχρονισμός περίπου στις 22:00. Η ακριβής ώρα εξαρτάται από το Android."
     }
     private fun showHistory(){
         lifecycleScope.launch {
