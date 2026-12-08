@@ -40,25 +40,38 @@ object HealthReader {
         }
     }
 
+    // Zelda and the shared Activity step total must use the watch-originated
+    // GloryFit records only. Summing Health Connect's aggregate across every
+    // contributor can add the phone pedometer on top of the watch.
     suspend fun dailySteps(hc: HealthConnectClient, days: Long): JSONArray {
         require(days in 1..60)
-        val zone = ZoneId.systemDefault()
+        val granted = hc.permissionController.getGrantedPermissions()
+        require(HealthPermission.getReadPermission(StepsRecord::class) in granted) {
+            "Δεν έχει δοθεί άδεια ανάγνωσης βημάτων στο Health Connect."
+        }
+
+        // Keep the date boundary identical to Zelda's Europe/Athens campaign day.
+        val zone = ZoneId.of("Europe/Athens")
         val now = ZonedDateTime.now(zone)
-        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay()
-        val end = LocalDateTime.now(zone)
-        val result = hc.aggregateGroupByPeriod(
-            AggregateGroupByPeriodRequest(
-                metrics = setOf(StepsRecord.COUNT_TOTAL),
-                timeRangeFilter = TimeRangeFilter.between(start, end),
-                timeRangeSlicer = Period.ofDays(1)
-            )
-        )
+        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay(zone).toInstant()
+        val end = now.toInstant()
+        val filter = TimeRangeFilter.between(start, end)
+        val totals = sortedMapOf<java.time.LocalDate, Long>()
+        val seen = HashSet<String>()
+
+        read<StepsRecord>(hc, filter) { record ->
+            val origin = record.metadata.dataOrigin.packageName
+            if (origin.contains("gloryfit", ignoreCase = true) && seen.add(record.metadata.id)) {
+                val date = record.startTime.atZone(zone).toLocalDate()
+                totals[date] = (totals[date] ?: 0L) + record.count
+            }
+        }
+
         val rows = JSONArray()
-        result.forEach { bucket ->
-            val total = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
+        totals.forEach { (date, count) ->
             rows.put(JSONObject()
-                .put("date", bucket.startTime.toLocalDate().toString())
-                .put("steps", total.coerceIn(0L, 100000L)))
+                .put("date", date.toString())
+                .put("steps", count.coerceIn(0L, 100000L)))
         }
         return rows
     }
