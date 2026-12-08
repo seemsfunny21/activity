@@ -74,7 +74,10 @@ class MainActivity : ComponentActivity() {
                     pendingCloudSync = false
                     syncVoltesSteps()
                 }
-                else -> enableCloudBackground()
+                else -> {
+                    enableCloudBackground()
+                    autoSyncOnLaunch()
+                }
             }
         } else {
             pendingCloudSync = false
@@ -84,7 +87,10 @@ class MainActivity : ComponentActivity() {
         refreshPermissionStatus(false)
     }
     private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        if(backgroundPermission in granted) scheduleSync() else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
+        if(backgroundPermission in granted) {
+            scheduleSync()
+            autoSyncOnLaunch()
+        } else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
     }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val data = pending
