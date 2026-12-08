@@ -212,15 +212,29 @@ class MainActivity : ComponentActivity() {
                 }
                 status.text = "Εντοπισμός συνδεδεμένων εφαρμογών και ανάγνωση βημάτων..."
                 val result = withContext(Dispatchers.IO) {
-                    ActivityCloud.syncConnectedDestinations(this@MainActivity, hc, 7)
+                    val daily = HealthReader.dailySteps(hc, 7)
+                    val incoming = HealthReader.collect(hc, 7, daily)
+                    val local = PrivateStore.merge(
+                        this@MainActivity,
+                        incoming,
+                        PrivateStore.generation(this@MainActivity)
+                    )
+                    val cloud = ActivityCloud.syncConnectedDestinations(this@MainActivity, daily)
+                    JSONObject()
+                        .put("connected", cloud.optInt("connected"))
+                        .put("successful", cloud.optInt("successful"))
+                        .put("saved", cloud.optInt("saved"))
+                        .put("localRecords", local.getJSONArray("records").length())
+                        .put("newRecords", incoming.length())
                 }
                 val connected = result.optInt("connected")
                 val successful = result.optInt("successful")
                 val saved = result.optInt("saved")
+                val localRecords = result.optInt("localRecords")
                 status.text = if (successful == connected) {
-                    "✓ Ο άμεσος συγχρονισμός ολοκληρώθηκε σε $successful από $connected εφαρμογές. Ενημερώθηκαν $saved ημερήσια σύνολα."
+                    "✓ Ο άμεσος συγχρονισμός ολοκληρώθηκε σε $successful από $connected εφαρμογές. Ενημερώθηκαν $saved ημερήσια σύνολα. Τοπικό ιστορικό: $localRecords μετρήσεις."
                 } else {
-                    "Ο συγχρονισμός ολοκληρώθηκε σε $successful από $connected εφαρμογές. Κάποιες συνδέσεις χρειάζονται έλεγχο."
+                    "Ο συγχρονισμός ολοκληρώθηκε σε $successful από $connected εφαρμογές. Κάποιες συνδέσεις χρειάζονται έλεγχο. Το τοπικό ιστορικό ενημερώθηκε."
                 }
             } catch (e: Exception) {
                 status.text = e.message ?: "Αποτυχία άμεσου συγχρονισμού."
