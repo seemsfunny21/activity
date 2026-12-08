@@ -64,11 +64,16 @@ object HealthReader {
             }
         }
 
+        // Send explicit zeroes for days with no GloryFit records. This replaces
+        // older all-source aggregates in Supabase instead of leaving stale phone totals.
         val rows = JSONArray()
-        totals.forEach { (date, count) ->
+        var date = now.toLocalDate().minusDays(days - 1)
+        val lastDate = now.toLocalDate()
+        while (!date.isAfter(lastDate)) {
             rows.put(JSONObject()
                 .put("date", date.toString())
-                .put("steps", count.coerceIn(0L, 100000L)))
+                .put("steps", (totals[date] ?: 0L).coerceIn(0L, 100000L)))
+            date = date.plusDays(1)
         }
         return rows
     }
