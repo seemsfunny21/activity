@@ -77,7 +77,7 @@ object ActivityCloud {
         val token = readZeldaDeviceToken(context) ?: throw IllegalStateException("Δεν έχει συνδεθεί λογαριασμός Zelda στο Activity.")
         val daily = HealthReader.dailySteps(client, days)
         val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
-        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
+        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα στο Health Connect. Συγχρόνισε τις πηγές σου και δοκίμασε ξανά.")
         return request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token).optInt("saved")
     }
 
@@ -171,14 +171,13 @@ object ActivityCloud {
         return count
     }
 
-    suspend fun syncConnectedDestinations(context: Context, client: HealthConnectClient, days: Long = 7): JSONObject {
+    suspend fun syncConnectedDestinations(context: Context, daily: JSONArray): JSONObject {
         val destinations = mutableListOf<Pair<String, String>>()
         readToken(context)?.let { destinations.add("member-accounts" to it) }
         readZeldaDeviceToken(context)?.let { destinations.add("zelda-device" to it) }
-        if (destinations.isEmpty()) throw IllegalStateException("Δεν εντοπίστηκαν συνδεδεμένες εφαρμογές. Άνοιξε τις εφαρμογές σου και ενεργοποίησε τη σύνδεση με το Activity.")
-        val daily = HealthReader.dailySteps(client, days)
-        val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
-        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
+        if (destinations.isEmpty()) throw IllegalStateException("Δεν εντοπίστηκαν συνδεδεμένες εφαρμογές. Άνοιξε τις εφαρμογές σου και ενεργοποίησε από εκεί τη σύνδεση με το Activity.")
+        val totalSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
+        if (daily.length() == 0 || totalSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα στο Health Connect. Συγχρόνισε τις πηγές σου και δοκίμασε ξανά.")
         var successful = 0
         var totalSaved = 0
         val failures = JSONArray()
@@ -200,6 +199,11 @@ object ActivityCloud {
             .put("successful", successful)
             .put("saved", totalSaved)
             .put("failures", failures)
+    }
+
+    suspend fun syncConnectedDestinations(context: Context, client: HealthConnectClient, days: Long = 7): JSONObject {
+        val daily = HealthReader.dailySteps(client, days)
+        return syncConnectedDestinations(context, daily)
     }
 
     suspend fun syncDailySteps(context: Context, client: HealthConnectClient, days: Long = 7): Int {
