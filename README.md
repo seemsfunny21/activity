@@ -5,7 +5,7 @@ This project has three surfaces: a public demo, an Android Health Connect app th
 ## Privacy and data boundaries
 
 - **Public GitHub Pages** (`https://seemsfunny21.github.io/activity/`) is demo-only. Real imports and exports are disabled outside the private loopback viewer. Do not enter real health data there.
-- **Android** reads only Health Connect record types for which the user has granted permission. Local history is kept in app-private storage. When the user explicitly pairs Activity from their signed-in Voltes profile, only daily aggregate step totals are sent to Voltes for rewards; heart rate, sleep, oxygen saturation, calories, GPS routes and other private history are not uploaded.
+- **Android** reads only Health Connect record types for which the user has granted permission. Local history is kept in app-private storage. The user explicitly pairs each destination separately; an immediate sync reads deduplicated daily step totals once and sends the same totals to every authorized destination. Heart rate, sleep, oxygen saturation, calories, GPS routes and other private history are not uploaded.
 - **Desktop** runs a local server bound to `127.0.0.1:8765`. Imported records remain in memory for that session; they are not saved automatically. Export an encrypted `.activity` backup before closing the viewer.
 - Pairing uses a random, single-use code that expires after five minutes. The APK exchanges it for a member session and stores that session encrypted with Android Keystore. No member password is sent to or stored in Activity.
 
@@ -17,9 +17,9 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 - Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
 - Manual local sync for the latest 7 or 30 days; when paired with Voltes, daily aggregate step totals are uploaded for automatic rewards.
-- Optional WorkManager background sync on a 24-hour interval, initially delayed toward 22:00 Europe/Athens. When a Voltes account is paired and Health Connect background permission is granted, the worker also syncs daily aggregate steps to the matching member. Android may defer execution; this is not an exact-time guarantee and does not cause the watch/vendor app to sync.
+- Immediate sync only: one user action reads the last 7 days of Health Connect aggregate steps once and sends the same daily rows to all authorized destinations. No periodic or background uploads are scheduled. Pairing a Zelda destination does not trigger an automatic upload; the user presses the immediate-sync button.
 - Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
-- The Android bridge identifies a source by the originating app package, not by a verified physical watch model.
+- Daily step totals use Health Connect aggregation across authorized sources, allowing Health Connect to apply its source-priority and overlap-deduplication rules. Other raw health records retain their originating app package as source metadata; this does not verify a physical watch model.
 - Sleep is represented as session duration, not validated sleep stages.
 
 ### Desktop / file import
@@ -39,7 +39,7 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ## Watch compatibility
 
-This is **not yet verified for every watch brand**. A watch can contribute data only when its companion app writes the supported record types to Android Health Connect or provides a supported export file. Direct Bluetooth pairing and brand-specific cloud APIs (including direct Garmin, Huawei, Zepp, Mi Fitness, Samsung Health, Fitbit or GloryFit integrations) are not implemented. Apple Health is currently file-export based; there is no native iOS app or automatic Apple Health connection.
+This is **not yet verified for every watch brand**. A watch can contribute data only when its companion app writes the supported record types to Android Health Connect or provides a supported export file. Direct Bluetooth pairing and brand-specific cloud APIs (including direct Garmin, Huawei, Zepp, Mi Fitness, Samsung Health, Fitbit or GloryFit integrations) are not implemented. GloryFit is supported indirectly when it writes step records into Health Connect. Apple Health is currently file-export based; there is no native iOS app or automatic Apple Health connection.
 
 ## Tests and build
 
@@ -69,7 +69,7 @@ The Android debug APK is built at `android/app/build/outputs/apk/debug/app-debug
 - Install the debug APK on the Android phone and verify the app opens.
 - Grant only the Health Connect data permissions you want to share with Activity.
 - Confirm the watch's companion app has synced data into Health Connect, then verify actual steps, heart rate, resting heart rate, SpO2, sleep and calories against the source app. Not all watches expose every metric.
-- Verify manual sync, the approximate background schedule, local history retention, and encrypted backup/restore on real devices.
+- Verify immediate sync, Health Connect deduplication against the watch and phone, local history retention, and encrypted backup/restore on real devices.
 - Watch-specific metric coverage is unknown until tested with the actual watch and its companion app.
 
 The published APK is currently debug-signed for direct testing and installation. For Google Play distribution, configure a private release-signing key and a production release build.
