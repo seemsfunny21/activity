@@ -20,6 +20,12 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="seemsfunnyactivity" android:host="connect"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="seemsfunnyactivity" android:host="zelda-connect"/>
+            </intent-filter>
         </activity>
         <activity android:name=".PrivacyActivity" android:exported="true">
             <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
