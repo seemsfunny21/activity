@@ -145,6 +145,32 @@ class MainActivity : ComponentActivity() {
             }
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleConnectIntent(intent)
+        autoSyncOnLaunch()
+    }
+
+    private fun autoSyncOnLaunch() {
+        val hc = client ?: return
+        if (!ActivityCloud.hasToken(this)) return
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                if (stepsPermission !in granted) {
+                    status.text = "Η σύνδεση υπάρχει. Χρειάζεται άδεια βημάτων στο Health Connect για αυτόματο συγχρονισμό."
+                    return@launch
+                }
+                status.text = "Αυτόματος συγχρονισμός ημερήσιων βημάτων..."
+                val saved = withContext(Dispatchers.IO) {
+                    ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                }
+                if (backgroundPermission in granted && !PrivateStore.enabled(this@MainActivity)) {
+                    scheduleSync()
+                } else {
+                    status.text = "✓ Αυτόματος συγχρονισμός ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα."
+                }
+            } catch (e: Exception) {
+                status.text = e.message ?: "Ο αυτόματος συγχρονισμός απέτυχε."
+            }
+        }
     }
 
     override fun onResume() {
