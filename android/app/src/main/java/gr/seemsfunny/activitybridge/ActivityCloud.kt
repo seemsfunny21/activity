@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.health.connect.client.HealthConnectClient
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
@@ -160,6 +161,43 @@ object ActivityCloud {
         require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Η σύνδεση δεν επέστρεψε έγκυρο token." }
         saveToken(context, token)
         return result.optJSONObject("member")?.optString("name").orEmpty()
+    }
+
+    fun connectedDestinationCount(context: Context): Int {
+        var count = 0
+        if (!readToken(context).isNullOrBlank()) count++
+        if (!readZeldaDeviceToken(context).isNullOrBlank()) count++
+        return count
+    }
+
+    suspend fun syncConnectedDestinations(context: Context, client: HealthConnectClient, days: Long = 7): JSONObject {
+        val destinations = mutableListOf<Pair<String, String>>()
+        readToken(context)?.let { destinations.add("member-accounts" to it) }
+        readZeldaDeviceToken(context)?.let { destinations.add("zelda-device" to it) }
+        if (destinations.isEmpty()) throw IllegalStateException("Δεν εντοπίστηκαν συνδεδεμένες εφαρμογές. Άνοιξε τις εφαρμογές σου και ενεργοποίησε τη σύνδεση με το Activity.")
+        val daily = HealthReader.dailySteps(client, days)
+        if (daily.length() == 0) throw IllegalStateException("Δεν βρέθηκαν ημερήσια σύνολα βημάτων στο Health Connect.")
+        var successful = 0
+        var totalSaved = 0
+        val failures = JSONArray()
+        for ((destination, token) in destinations) {
+            try {
+                val response = if (destination == "member-accounts") {
+                    request("activity-sync", JSONObject().put("action", "sync").put("days", daily), token)
+                } else {
+                    request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token)
+                }
+                successful++
+                totalSaved += response.optInt("saved")
+            } catch (e: Exception) {
+                failures.put(e.message ?: "Αποτυχία συγχρονισμού")
+            }
+        }
+        return JSONObject()
+            .put("connected", destinations.size)
+            .put("successful", successful)
+            .put("saved", totalSaved)
+            .put("failures", failures)
     }
 
     suspend fun syncDailySteps(context: Context, client: HealthConnectClient, days: Long = 7): Int {
