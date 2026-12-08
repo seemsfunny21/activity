@@ -158,6 +158,9 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             if (ActivityCloud.hasToken(applicationContext)) {
                 ActivityCloud.syncDailySteps(applicationContext, hc, 7)
             }
+            if (ActivityCloud.hasZeldaDeviceToken(applicationContext)) {
+                ActivityCloud.syncZeldaDailySteps(applicationContext, hc, 7)
+            }
             val rows=HealthReader.collect(hc,7)
             PrivateStore.merge(applicationContext,rows,generation,true)
             Result.success()
