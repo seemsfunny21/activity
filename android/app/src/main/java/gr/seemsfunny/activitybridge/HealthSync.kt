@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.CoroutineWorker
@@ -37,9 +38,9 @@ object HealthReader {
         }
     }
 
-    // Zelda and the shared Activity step total must use the watch-originated
-    // GloryFit records only. Summing Health Connect's aggregate across every
-    // contributor can add the phone pedometer on top of the watch.
+    // Use Health Connect's aggregate for the combined, de-duplicated total.
+    // GloryFit and the phone pedometer remain enabled sources; never filter by
+    // package name because Health Connect already applies source priority.
     suspend fun dailySteps(hc: HealthConnectClient, days: Long): JSONArray {
         require(days in 1..60)
         val granted = hc.permissionController.getGrantedPermissions()
@@ -47,38 +48,36 @@ object HealthReader {
             "Δεν έχει δοθεί άδεια ανάγνωσης βημάτων στο Health Connect."
         }
 
-        // Keep the date boundary identical to Zelda's Europe/Athens campaign day.
         val zone = ZoneId.of("Europe/Athens")
-        val now = ZonedDateTime.now(zone)
-        val start = now.toLocalDate().minusDays(days - 1).atStartOfDay(zone).toInstant()
-        val end = now.toInstant()
-        val filter = TimeRangeFilter.between(start, end)
-        val totals = sortedMapOf<java.time.LocalDate, Long>()
-        val seen = HashSet<String>()
-
-        read<StepsRecord>(hc, filter) { record ->
-            val origin = record.metadata.dataOrigin.packageName
-            if (origin.contains("gloryfit", ignoreCase = true) && seen.add(record.metadata.id)) {
-                val date = record.startTime.atZone(zone).toLocalDate()
-                totals[date] = (totals[date] ?: 0L) + record.count
-            }
-        }
-
-        // Send explicit zeroes for days with no GloryFit records. This replaces
-        // older all-source aggregates in Supabase instead of leaving stale phone totals.
+        val today = ZonedDateTime.now(zone).toLocalDate()
+        val startDate = today.minusDays(days - 1)
+        val now = Instant.now()
         val rows = JSONArray()
-        var date = now.toLocalDate().minusDays(days - 1)
-        val lastDate = now.toLocalDate()
-        while (!date.isAfter(lastDate)) {
-            rows.put(JSONObject()
-                .put("date", date.toString())
-                .put("steps", (totals[date] ?: 0L).coerceIn(0L, 100000L)))
+        var date = startDate
+        while (!date.isAfter(today)) {
+            val dayStart = date.atStartOfDay(zone).toInstant()
+            val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val dayEnd = if (nextDayStart.isAfter(now)) now else nextDayStart
+            val total = if (dayStart.isBefore(dayEnd)) {
+                val aggregate = hc.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(StepsRecord.COUNT_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(dayStart, dayEnd)
+                    )
+                )
+                aggregate[StepsRecord.COUNT_TOTAL] ?: 0L
+            } else 0L
+            rows.put(
+                JSONObject()
+                    .put("date", date.toString())
+                    .put("steps", total.coerceIn(0L, 100000L))
+            )
             date = date.plusDays(1)
         }
         return rows
     }
 
-    suspend fun collect(hc: HealthConnectClient, days: Long): JSONArray {
+    suspend fun collect(hc: HealthConnectClient, days: Long, dailyRows: JSONArray? = null): JSONArray {
         require(days in 1..60) { "Η περίοδος συγχρονισμού πρέπει να είναι 1–60 ημέρες." }
         val granted = hc.permissionController.getGrantedPermissions()
         require(granted.intersect(permissions).isNotEmpty())
@@ -92,7 +91,6 @@ object HealthReader {
                     val source = "Health Connect/" + record.metadata.dataOrigin.packageName
                     result.put(JSONObject().put("source", source).put("type", type).put("start", formatter.format(start)).put("end", formatter.format(finish)).put("value", value).put("id", record.metadata.id + suffix))
                 }
-                if (HealthPermission.getReadPermission(StepsRecord::class) in granted) read<StepsRecord>(hc, filter) { add(it,"steps",it.startTime,it.endTime,it.count.toDouble()) }
                 if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) read<HeartRateRecord>(hc, filter) { r -> r.samples.forEachIndexed { index, s -> add(r,"heart_rate",s.time,s.time,s.beatsPerMinute.toDouble(),":"+index) } }
                 if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) read<RestingHeartRateRecord>(hc, filter) { add(it,"resting_heart_rate",it.time,it.time,it.beatsPerMinute.toDouble()) }
                 if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) read<OxygenSaturationRecord>(hc, filter) { add(it,"spo2",it.time,it.time,it.percentage.value) }
@@ -126,6 +124,24 @@ object HealthReader {
                             .put("id", "ride:" + session.metadata.id))
                     }
                 }
+
+        val daily = dailyRows ?: dailySteps(hc, days)
+        val zone = ZoneId.of("Europe/Athens")
+        for (index in 0 until daily.length()) {
+            val row = daily.optJSONObject(index) ?: continue
+            val date = runCatching { java.time.LocalDate.parse(row.optString("date")) }.getOrNull() ?: continue
+            val startOfDay = date.atStartOfDay(zone).toInstant()
+            val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant()
+            result.put(
+                JSONObject()
+                    .put("source", "Health Connect · Συγκεντρωτικό")
+                    .put("type", "steps")
+                    .put("start", formatter.format(startOfDay))
+                    .put("end", formatter.format(endOfDay))
+                    .put("value", row.optLong("steps").coerceAtLeast(0L).toDouble())
+                    .put("id", "health-connect-aggregate:" + date)
+            )
+        }
 
         require(result.length() <= 250000)
         return result
@@ -162,19 +178,6 @@ object PrivateStore {
     @Synchronized fun clear(context:Context){setEnabled(context,false);file(context).delete()}
 }
 class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
-    override suspend fun doWork(): Result {
-        return try {
-            if(HealthConnectClient.getSdkStatus(applicationContext)!=HealthConnectClient.SDK_AVAILABLE) return Result.failure()
-            if(!PrivateStore.enabled(applicationContext))return Result.success()
-            val generation=PrivateStore.generation(applicationContext)
-            val hc=HealthConnectClient.getOrCreate(applicationContext)
-            if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
-            // Cloud destinations are updated only by the user's explicit immediate-sync action.
-            val rows=HealthReader.collect(hc,7)
-            PrivateStore.merge(applicationContext,rows,generation,true)
-            Result.success()
-        } catch(e:kotlinx.coroutines.CancellationException){throw e}
-        catch(e:SecurityException){Result.failure()}
-        catch(e:Exception){Result.retry()}
-    }
+    // No-op for jobs persisted by older versions: background uploads are disabled.
+    override suspend fun doWork(): Result = Result.success()
 }
