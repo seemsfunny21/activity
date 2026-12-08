@@ -49,7 +49,6 @@ class MainActivity : ComponentActivity() {
     private var client: HealthConnectClient? = null
     private var pending: String? = null
     private var pendingCloudSync = false
-    private var pendingZeldaConnect = false
     private var permissionCheckInProgress = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
@@ -66,10 +65,6 @@ class MainActivity : ComponentActivity() {
     private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (stepsPermission in granted) {
             when {
-                pendingZeldaConnect -> {
-                    pendingZeldaConnect = false
-                    connectZelda()
-                }
                 pendingCloudSync -> {
                     pendingCloudSync = false
                     syncVoltesSteps()
@@ -78,7 +73,6 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             pendingCloudSync = false
-            pendingZeldaConnect = false
             status.text = "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Ο συγχρονισμός δεν ξεκίνησε."
         }
         refreshPermissionStatus(false)
@@ -187,23 +181,23 @@ class MainActivity : ComponentActivity() {
         incoming.data = null
         if (uri.host == "zelda-connect") {
             if (code.isNullOrBlank() || !code.matches(Regex("^[0-9a-f]{64}$"))) {
-                status.text = "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος. Δημιούργησε νέο από τις Ρυθμίσεις Zelda."; return
+                status.text = "Ο κωδικός σύνδεσης δεν είναι έγκυρος. Δημιούργησε νέο από τις ρυθμίσεις του λογαριασμού σου."; return
             }
             lifecycleScope.launch {
                 try {
-                    status.text = "Σύνδεση Activity με τον προσωπικό λογαριασμό Zelda..."
+                    status.text = "Καταχώριση ασφαλούς σύνδεσης..."
                     withContext(Dispatchers.IO) { ActivityCloud.exchangeZeldaDevicePairCode(this@MainActivity, code) }
                     status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
-                } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση με τον λογαριασμό Zelda απέτυχε." }
+                } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε." }
             }
             return
         }
         if (uri.host != "connect") return
         if (code.isNullOrBlank()) { connectVoltes(); return }
-        if (!code.matches(Regex("^[0-9a-f]{64}$"))) { status.text = "Ο σύνδεσμος σύνδεσης Ποδηλασίας δεν είναι έγκυρος."; return }
+        if (!code.matches(Regex("^[0-9a-f]{64}$"))) { status.text = "Ο σύνδεσμος σύνδεσης δεν είναι έγκυρος."; return }
         lifecycleScope.launch {
             try {
-                status.text = "Ασφαλής σύνδεση με το προφίλ της Ποδηλασίας..."
+                status.text = "Καταχώριση ασφαλούς σύνδεσης..."
                 withContext(Dispatchers.IO) { ActivityCloud.exchangePairCode(this@MainActivity, code) }
                 status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
             } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου." }
@@ -234,11 +228,6 @@ class MainActivity : ComponentActivity() {
             else requestBackground.launch(setOf(backgroundPermission))
         }
     }
-    private fun connectZelda() {
-        status.text = "Η σύνδεση Zelda γίνεται από το παιχνίδι: άνοιξε τις Ρυθμίσεις, συνδέσου με όνομα και PIN και πάτησε «Σύνδεση Activity APK»."
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://seemsfunny21.github.io/zeldatraveler/")))
-    }
-
     private fun syncVoltesSteps() {
         val hc = client
         if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
