@@ -210,7 +210,7 @@ object ActivityCloud {
         val token = readToken(context) ?: throw IllegalStateException("Συνδέσου πρώτα με τον λογαριασμό της Ποδηλασίας.")
         val daily = HealthReader.dailySteps(client, days)
         val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
-        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα από το GloryFit στο Health Connect. Άνοιξε το GloryFit, συγχρόνισε το ρολόι και δοκίμασε ξανά.")
+        if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα στο Health Connect. Συγχρόνισε τις πηγές σου και δοκίμασε ξανά.")
         val payload = JSONObject().put("action", "sync").put("days", daily)
         return request("activity-sync", payload, token).optInt("saved")
     }
