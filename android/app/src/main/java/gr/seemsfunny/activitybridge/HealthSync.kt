@@ -154,13 +154,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             val generation=PrivateStore.generation(applicationContext)
             val hc=HealthConnectClient.getOrCreate(applicationContext)
             if("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" !in hc.permissionController.getGrantedPermissions()) return Result.failure()
-            // Keep the cloud step feed flowing even if an unrelated local metric read fails.
-            if (ActivityCloud.hasToken(applicationContext)) {
-                ActivityCloud.syncDailySteps(applicationContext, hc, 7)
-            }
-            if (ActivityCloud.hasZeldaDeviceToken(applicationContext)) {
-                ActivityCloud.syncZeldaDailySteps(applicationContext, hc, 7)
-            }
+            // Cloud destinations are updated only by the user's explicit immediate-sync action.
             val rows=HealthReader.collect(hc,7)
             PrivateStore.merge(applicationContext,rows,generation,true)
             Result.success()
