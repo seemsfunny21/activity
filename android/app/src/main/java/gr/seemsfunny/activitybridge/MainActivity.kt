@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
     private val requestBackground = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if(backgroundPermission in granted) {
             scheduleSync()
-            autoSyncOnLaunch()
+            updateConnectedAppsStatus()
         } else status.text = "Δεν δόθηκε άδεια αυτόματου συγχρονισμού."
     }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -159,17 +159,11 @@ class MainActivity : ComponentActivity() {
                 val stepsOk = stepsPermission in granted
                 val backgroundOk = backgroundPermission in granted
                 if (showStatus && !isFinishing) {
-                    status.text = when {
-                        !stepsOk -> "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός βημάτων» για να ζητηθεί ξανά."
-                        ActivityCloud.hasZeldaDeviceToken(this@MainActivity) && backgroundOk ->
-                            "✓ Health Connect: άδεια βημάτων ενεργή. Ο προσωπικός λογαριασμός Zelda είναι συνδεδεμένος."
-                        ActivityCloud.hasZeldaDeviceToken(this@MainActivity) ->
-                            "✓ Ο λογαριασμός Zelda είναι συνδεδεμένος. Για αυτόματο βραδινό συγχρονισμό χρειάζεται άδεια παρασκηνίου."
-                        ActivityCloud.hasToken(this@MainActivity) && backgroundOk ->
-                            "✓ Health Connect: άδεια βημάτων ενεργή. Ο λογαριασμός Ποδηλασίας είναι συνδεδεμένος."
-                        ActivityCloud.hasToken(this@MainActivity) ->
-                            "✓ Η άδεια βημάτων είναι ενεργή. Για αυτόματο βραδινό συγχρονισμό χρειάζεται και άδεια παρασκηνίου."
-                        else -> "✓ Η άδεια ανάγνωσης βημάτων είναι ενεργή στο Health Connect."
+                    status.text = if (!stepsOk) {
+                        "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός» για να ζητηθεί ξανά."
+                    } else {
+                        updateConnectedAppsStatus()
+                        return@launch
                     }
                 }
             } catch (_: Exception) {
