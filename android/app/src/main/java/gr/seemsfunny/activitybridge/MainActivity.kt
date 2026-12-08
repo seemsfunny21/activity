@@ -39,7 +39,7 @@ class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Όταν συνδέσεις τον λογαριασμό σου στην Ποδηλασία, αποστέλλει με ασφαλή σύνδεση μόνο τα ημερήσια συγκεντρωτικά βήματα στην Ποδηλασία και, στο Zelda Traveler μόνο αφού συνδέσεις ξεχωριστά τον λογαριασμό παίκτη από τις Ρυθμίσεις του παιχνιδιού. Η Ποδηλασία δεν απαιτείται για το Zelda. Δεν αποστέλλει καρδιακούς παλμούς, ύπνο ή διαδρομές GPS. Το ιδιωτικό ιστορικό παραμένει στη συσκευή. Η αποσύνδεση από την Ποδηλασία ανακαλεί και την πρόσβαση του Zelda."
+            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Όταν συνδέσεις τον λογαριασμό σου στην Ποδηλασία, αποστέλλει με ασφαλή σύνδεση μόνο τα ημερήσια συγκεντρωτικά βήματα στην Ποδηλασία και, στο Zelda Traveler μόνο αφού συνδέσεις ξεχωριστά τον λογαριασμό παίκτη από τις Ρυθμίσεις του παιχνιδιού. Η Ποδηλασία δεν απαιτείται για το Zelda. Δεν αποστέλλει καρδιακούς παλμούς, ύπνο ή διαδρομές GPS. Το ιδιωτικό ιστορικό παραμένει στη συσκευή. Η σύνδεση και αποσύνδεση κάθε εφαρμογής διαχειρίζεται ξεχωριστά."
             setPadding(32,32,32,32)
         })
     }
@@ -191,6 +191,10 @@ class MainActivity : ComponentActivity() {
                 if (showStatus && !isFinishing) {
                     status.text = when {
                         !stepsOk -> "⚠ Λείπει η άδεια βημάτων στο Health Connect. Πάτησε «Άμεσος συγχρονισμός βημάτων» για να ζητηθεί ξανά."
+                        ActivityCloud.hasZeldaDeviceToken(this@MainActivity) && backgroundOk ->
+                            "✓ Health Connect: άδεια βημάτων ενεργή. Ο προσωπικός λογαριασμός Zelda είναι συνδεδεμένος."
+                        ActivityCloud.hasZeldaDeviceToken(this@MainActivity) ->
+                            "✓ Ο λογαριασμός Zelda είναι συνδεδεμένος. Για αυτόματο βραδινό συγχρονισμό χρειάζεται άδεια παρασκηνίου."
                         ActivityCloud.hasToken(this@MainActivity) && backgroundOk ->
                             "✓ Health Connect: άδεια βημάτων ενεργή. Ο λογαριασμός Ποδηλασίας είναι συνδεδεμένος."
                         ActivityCloud.hasToken(this@MainActivity) ->
