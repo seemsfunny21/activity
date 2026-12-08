@@ -138,10 +138,11 @@ class MainActivity : ComponentActivity() {
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.rgb(7,17,31)); clipToPadding = false; addView(root) })
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
-            status.text = if (ActivityCloud.hasToken(this)) {
-                "Ο λογαριασμός της Ποδηλασίας είναι ήδη συνδεδεμένος. Έλεγξε τα δικαιώματα Health Connect και τον συγχρονισμό."
-            } else {
-                "Για να συνδεθείς αυτόματα, άνοιξε την Ποδηλασία και πάτησε «Σύνδεση Activity με το προφίλ μου»."
+            status.text = when {
+                ActivityCloud.hasToken(this) && ActivityCloud.hasZeldaDeviceToken(this) -> "Συνδεδεμένα προφίλ Ποδηλασίας και Zelda. Τα βήματα συγχρονίζονται αυτόματα."
+                ActivityCloud.hasZeldaDeviceToken(this) -> "Ο λογαριασμός Zelda είναι συνδεδεμένος. Έλεγξε τα δικαιώματα Health Connect."
+                ActivityCloud.hasToken(this) -> "Ο λογαριασμός Ποδηλασίας είναι συνδεδεμένος. Το Zelda συνδέεται ανεξάρτητα από τις Ρυθμίσεις του παιχνιδιού."
+                else -> "Για Zelda: άνοιξε τις Ρυθμίσεις του Zelda Traveler, συνδέσου και πάτησε «Σύνδεση Activity APK»."
             }
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleConnectIntent(intent)
@@ -150,26 +151,26 @@ class MainActivity : ComponentActivity() {
 
     private fun autoSyncOnLaunch() {
         val hc = client ?: return
-        if (!ActivityCloud.hasToken(this)) return
+        val hasVoltes = ActivityCloud.hasToken(this)
+        val hasZelda = ActivityCloud.hasZeldaDeviceToken(this)
+        if (!hasVoltes && !hasZelda) return
         lifecycleScope.launch {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
-                    status.text = "Η σύνδεση υπάρχει. Χρειάζεται άδεια βημάτων στο Health Connect για αυτόματο συγχρονισμό."
+                    status.text = "Υπάρχει συνδεδεμένος λογαριασμός. Χρειάζεται άδεια βημάτων στο Health Connect."
                     return@launch
                 }
-                status.text = "Αυτόματος συγχρονισμός ημερήσιων βημάτων..."
+                status.text = "Αυτόματος συγχρονισμός προσωπικών βημάτων..."
                 val saved = withContext(Dispatchers.IO) {
-                    ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                    var total = 0
+                    if (hasVoltes) total += ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                    if (hasZelda) total += ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)
+                    total
                 }
-                if (backgroundPermission in granted && !PrivateStore.enabled(this@MainActivity)) {
-                    scheduleSync()
-                } else {
-                    status.text = "✓ Αυτόματος συγχρονισμός ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα."
-                }
-            } catch (e: Exception) {
-                status.text = e.message ?: "Ο αυτόματος συγχρονισμός απέτυχε."
-            }
+                if (backgroundPermission in granted && !PrivateStore.enabled(this@MainActivity)) scheduleSync()
+                else status.text = "✓ Αυτόματος συγχρονισμός ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα στους συνδεδεμένους λογαριασμούς."
+            } catch (e: Exception) { status.text = e.message ?: "Ο αυτόματος συγχρονισμός απέτυχε." }
         }
     }
 
@@ -213,28 +214,33 @@ class MainActivity : ComponentActivity() {
 
     private fun handleConnectIntent(incoming: Intent?) {
         val uri = incoming?.data ?: return
-        if (uri.scheme != "seemsfunnyactivity" || uri.host != "connect") return
+        if (uri.scheme != "seemsfunnyactivity") return
         val code = uri.getQueryParameter("code")
         incoming.data = null
-        if (code.isNullOrBlank()) {
-            connectVoltes()
+        if (uri.host == "zelda-connect") {
+            if (code.isNullOrBlank() || !code.matches(Regex("^[0-9a-f]{64}$"))) {
+                status.text = "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος. Δημιούργησε νέο από τις Ρυθμίσεις Zelda."; return
+            }
+            lifecycleScope.launch {
+                try {
+                    status.text = "Σύνδεση Activity με τον προσωπικό λογαριασμό Zelda..."
+                    val label = withContext(Dispatchers.IO) { ActivityCloud.exchangeZeldaDevicePairCode(this@MainActivity, code) }
+                    status.text = "✓ Το Activity συνδέθηκε με τον λογαριασμό $label. Τα βήματα θα συγχρονίζονται αυτόματα."
+                    enableCloudBackground(); autoSyncOnLaunch()
+                } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση με τον λογαριασμό Zelda απέτυχε." }
+            }
             return
         }
-        if (!code.matches(Regex("^[0-9a-f]{64}$"))) {
-            status.text = "Ο σύνδεσμος σύνδεσης δεν είναι έγκυρος. Άνοιξε ξανά τη σύνδεση από την Ποδηλασία."
-            return
-        }
+        if (uri.host != "connect") return
+        if (code.isNullOrBlank()) { connectVoltes(); return }
+        if (!code.matches(Regex("^[0-9a-f]{64}$"))) { status.text = "Ο σύνδεσμος σύνδεσης Ποδηλασίας δεν είναι έγκυρος."; return }
         lifecycleScope.launch {
             try {
                 status.text = "Ασφαλής σύνδεση με το προφίλ της Ποδηλασίας..."
-                val member = withContext(Dispatchers.IO) {
-                    ActivityCloud.exchangePairCode(this@MainActivity, code)
-                }
+                val member = withContext(Dispatchers.IO) { ActivityCloud.exchangePairCode(this@MainActivity, code) }
                 status.text = "✓ Συνδέθηκε αυτόματα το προφίλ $member."
-                enableCloudBackground()
-            } catch (e: Exception) {
-                status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου."
-            }
+                enableCloudBackground(); autoSyncOnLaunch()
+            } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου." }
         }
     }
 
@@ -264,54 +270,33 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun connectZelda() {
-        val hc = client
-        if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
-        if (!ActivityCloud.hasToken(this)) {
-            status.text = "Σύνδεσε πρώτα την Ποδηλασία. Η ίδια σύνδεση θα χρησιμοποιηθεί και για το Zelda."
-            connectVoltes()
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                val granted = hc.permissionController.getGrantedPermissions()
-                if (stepsPermission !in granted) {
-                    pendingZeldaConnect = true
-                    status.text = "Λείπει η άδεια βημάτων στο Health Connect."
-                    requestCloudSteps.launch(setOf(stepsPermission))
-                    return@launch
-                }
-                status.text = "Ενημέρωση ημερήσιων βημάτων και ασφαλής σύνδεση Zelda..."
-                val link = withContext(Dispatchers.IO) {
-                    ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
-                    ActivityCloud.createZeldaPairUrl(this@MainActivity)
-                }
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-                status.text = "Άνοιξε το Zelda Traveler. Η σύνδεση ολοκληρώνεται αυτόματα και χρειάζεται να γίνει μόνο μία φορά."
-            } catch (e: Exception) {
-                status.text = e.message ?: "Δεν ήταν δυνατή η σύνδεση με το Zelda Traveler."
-            }
-        }
+        status.text = "Η σύνδεση Zelda γίνεται από το παιχνίδι: άνοιξε τις Ρυθμίσεις, συνδέσου με όνομα και PIN και πάτησε «Σύνδεση Activity APK»."
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://seemsfunny21.github.io/zeldatraveler/")))
     }
 
     private fun syncVoltesSteps() {
         val hc = client
         if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
-        if (!ActivityCloud.hasToken(this)) { connectVoltes(); return }
+        val hasVoltes = ActivityCloud.hasToken(this)
+        val hasZelda = ActivityCloud.hasZeldaDeviceToken(this)
+        if (!hasVoltes && !hasZelda) { status.text = "Δεν υπάρχει συνδεδεμένος προορισμός. Σύνδεσε Ποδηλασία ή Zelda από τις αντίστοιχες εφαρμογές."; return }
         lifecycleScope.launch {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
                     pendingCloudSync = true
                     status.text = "Λείπει η άδεια βημάτων. Άνοιγμα δικαιωμάτων Health Connect..."
-                    requestCloudSteps.launch(setOf(stepsPermission))
-                    return@launch
+                    requestCloudSteps.launch(setOf(stepsPermission)); return@launch
                 }
-                status.text = "Συγχρονισμός ημερήσιων βημάτων με την Ποδηλασία..."
-                val saved = withContext(Dispatchers.IO) { ActivityCloud.syncDailySteps(this@MainActivity, hc, 7) }
-                status.text = "✓ Συγχρονίστηκαν $saved ημερήσια σύνολα βημάτων."
-            } catch (e: Exception) {
-                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων."
-            }
+                status.text = "Συγχρονισμός προσωπικών βημάτων..."
+                val saved = withContext(Dispatchers.IO) {
+                    var total = 0
+                    if (hasVoltes) total += ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                    if (hasZelda) total += ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)
+                    total
+                }
+                status.text = "✓ Ενημερώθηκαν $saved ημερήσια σύνολα στους συνδεδεμένους λογαριασμούς."
+            } catch (e: Exception) { status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων." }
         }
     }
     private var busy=false
