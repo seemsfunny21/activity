@@ -19,6 +19,7 @@ object ActivityCloud {
     private const val KEY_ALIAS = "voltes.activity.member.v1"
     private const val PREFS = "activity-cloud-secure"
     private const val TOKEN = "member-token"
+    private const val ZELDA_DEVICE_TOKEN = "zelda-device-token"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -41,6 +42,41 @@ object ActivityCloud {
         val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(encrypted, Base64.NO_WRAP)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TOKEN, packed).commit())
+    }
+
+
+    private fun saveZeldaDeviceToken(context: Context, token: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ZELDA_DEVICE_TOKEN, packed).commit())
+    }
+    private fun readZeldaDeviceToken(context: Context): String? {
+        val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ZELDA_DEVICE_TOKEN, null) ?: return null
+        return try {
+            val parts = packed.split(":", limit = 2); require(parts.size == 2)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ZELDA_DEVICE_TOKEN).apply(); null
+        }
+    }
+    fun hasZeldaDeviceToken(context: Context): Boolean = !readZeldaDeviceToken(context).isNullOrBlank()
+    fun exchangeZeldaDevicePairCode(context: Context, code: String): String {
+        require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος." }
+        val result = request("activity-sync", JSONObject().put("action", "exchangeZeldaDevicePairCode").put("pairCode", code))
+        val token = result.optString("zeldaDeviceToken")
+        require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Η σύνδεση Zelda δεν επέστρεψε έγκυρο κλειδί." }
+        saveZeldaDeviceToken(context, token)
+        return "Zelda Traveler"
+    }
+    suspend fun syncZeldaDailySteps(context: Context, client: HealthConnectClient, days: Long = 7): Int {
+        val token = readZeldaDeviceToken(context) ?: throw IllegalStateException("Δεν έχει συνδεθεί λογαριασμός Zelda στο Activity.")
+        val daily = HealthReader.dailySteps(client, days)
+        if (daily.length() == 0) return 0
+        return request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token).optInt("saved")
     }
 
     fun clearToken(context: Context) {
