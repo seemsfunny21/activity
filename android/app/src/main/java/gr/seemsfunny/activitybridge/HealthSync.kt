@@ -23,6 +23,21 @@ object HealthReader {
     val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
 
+    // Health Connect validates time ranges at millisecond precision. Normalize
+    // both bounds before constructing a filter so sub-millisecond differences
+    // cannot collapse into an equal start/end pair inside the SDK.
+    private fun strictTimeRange(start: Instant, end: Instant, label: String): TimeRangeFilter {
+        val startMillis = start.toEpochMilli()
+        val endMillis = end.toEpochMilli()
+        require(startMillis < endMillis) {
+            "$label: startTime must be before endTime (start=$startMillis, end=$endMillis)"
+        }
+        return TimeRangeFilter.between(
+            Instant.ofEpochMilli(startMillis),
+            Instant.ofEpochMilli(endMillis)
+        )
+    }
+
     private suspend inline fun <reified T : Record> read(hc: HealthConnectClient, filter: TimeRangeFilter, consume: (T) -> Unit) {
         try {
             var token: String? = null
@@ -49,23 +64,32 @@ object HealthReader {
         }
 
         val zone = ZoneId.of("Europe/Athens")
-        val today = ZonedDateTime.now(zone).toLocalDate()
+        // Derive the local date and query endpoint from the same clock reading;
+        // this also avoids a midnight rollover between two separate now() calls.
+        val now = Instant.now().let { Instant.ofEpochMilli(it.toEpochMilli()) }
+        val today = now.atZone(zone).toLocalDate()
         val startDate = today.minusDays(days - 1)
-        val now = Instant.now()
         val rows = JSONArray()
         var date = startDate
         while (!date.isAfter(today)) {
             val dayStart = date.atStartOfDay(zone).toInstant()
             val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant()
             val dayEnd = if (nextDayStart.isAfter(now)) now else nextDayStart
-            val total = if (dayStart.isBefore(dayEnd)) {
-                val aggregate = hc.aggregate(
-                    AggregateRequest(
-                        metrics = setOf(StepsRecord.COUNT_TOTAL),
-                        timeRangeFilter = TimeRangeFilter.between(dayStart, dayEnd)
+            val total = if (dayStart.toEpochMilli() < dayEnd.toEpochMilli()) {
+                try {
+                    val aggregate = hc.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(StepsRecord.COUNT_TOTAL),
+                            timeRangeFilter = strictTimeRange(dayStart, dayEnd, "StepsRecord $date")
+                        )
                     )
-                )
-                aggregate[StepsRecord.COUNT_TOTAL] ?: 0L
+                    aggregate[StepsRecord.COUNT_TOTAL] ?: 0L
+                } catch (e: IllegalArgumentException) {
+                    throw IllegalArgumentException(
+                        "Health Connect StepsRecord (" + date + "): " + (e.message ?: "invalid time range"),
+                        e
+                    )
+                }
             } else 0L
             rows.put(
                 JSONObject()
@@ -81,10 +105,11 @@ object HealthReader {
         require(days in 1..60) { "Η περίοδος συγχρονισμού πρέπει να είναι 1–60 ημέρες." }
         val granted = hc.permissionController.getGrantedPermissions()
         require(granted.intersect(permissions).isNotEmpty())
-        val end = Instant.now()
-        val start = end.minusSeconds(Math.multiplyExact(days, 86400L))
-        require(start.isBefore(end)) { "Invalid sync interval: start=$start end=$end" }
-        val filter = TimeRangeFilter.between(start, end)
+        val end = Instant.now().let { Instant.ofEpochMilli(it.toEpochMilli()) }
+        val start = Instant.ofEpochMilli(
+            end.minusSeconds(Math.multiplyExact(days, 86400L)).toEpochMilli()
+        )
+        val filter = strictTimeRange(start, end, "Health Connect history")
                 val result = JSONArray()
                 val formatter = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
                 fun add(record: Record, type: String, start: Instant, finish: Instant, value: Double, suffix: String = "") {
