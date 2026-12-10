@@ -66,30 +66,6 @@ class WebAppActivity : ComponentActivity() {
             }
         }
 
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 8, 16, 8)
-            setBackgroundColor(Color.rgb(10, 27, 47))
-        }
-        val back = TextView(this).apply {
-            text = "‹  Πίσω"
-            textSize = 16f
-            setTextColor(Color.rgb(190, 225, 250))
-            setPadding(8, 12, 18, 12)
-            contentDescription = "Επιστροφή στο Activity"
-            setOnClickListener { finish() }
-        }
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 18f
-            setTextColor(Color.rgb(239, 247, 255))
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-        }
-        toolbar.addView(back, LinearLayout.LayoutParams(-2, -2))
-        toolbar.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, -2))
-
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
