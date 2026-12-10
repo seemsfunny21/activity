@@ -199,8 +199,8 @@ class MainActivity : ComponentActivity() {
             settingsContent.visibility = if (settingsContent.visibility == android.view.View.VISIBLE)
                 android.view.View.GONE else android.view.View.VISIBLE
         }
-        settingButton("Δικαιώματα Health Connect") {
-            if (client != null) requestPermissions.launch(setOf(stepsPermission))
+        settingButton("Δικαιώματα Health Connect · όλες οι μετρήσεις") {
+            if (client != null) requestPermissions.launch(permissions)
             else status.text = "Το Health Connect δεν είναι διαθέσιμο."
         }
         settingButton("Προβολή μετρήσεων") {
