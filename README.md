@@ -15,6 +15,8 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 ### Android / Health Connect
 
+- The native Activity launcher includes direct buttons for the existing Voltes and Zelda Traveler web apps. Each opens inside its own Android WebView screen; the app repositories and web interfaces remain independent. Android Back returns through page history and then to Activity. The native **Συγχρονισμός** button continues to use the existing Health Connect flow for all destinations the user has explicitly paired.
+
 - Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
 - Manual local sync for the latest 7 or 30 days; when paired with Voltes, daily aggregate step totals are uploaded for automatic rewards.
 - Immediate sync only: one user action reads the last 7 days of Health Connect aggregate steps once and sends the same daily rows to all authorized destinations. No periodic or background uploads are scheduled. Pairing a Zelda destination does not trigger an automatic upload; the user presses the immediate-sync button.
