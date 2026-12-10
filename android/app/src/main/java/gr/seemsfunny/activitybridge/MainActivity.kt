@@ -152,6 +152,13 @@ class MainActivity : ComponentActivity() {
             })
         }
 
+        val settingsContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(12), dp(12), dp(12), dp(4))
+            background = panelBackground()
+        }
+
         fun settingButton(label: String, action: () -> Unit) {
             val b = Button(this).apply {
                 text = label
@@ -187,12 +194,6 @@ class MainActivity : ComponentActivity() {
         }
 
         sectionLabel("ΔΙΑΧΕΙΡΙΣΗ")
-        val settingsContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = android.view.View.GONE
-            setPadding(dp(12), dp(12), dp(12), dp(4))
-            background = panelBackground()
-        }
         banner("⚙", "Ρυθμίσεις", "Health Connect, μετρήσεις, ιστορικό και αντίγραφα",
             intArrayOf(Color.rgb(31, 48, 69), Color.rgb(24, 67, 76))) {
             settingsContent.visibility = if (settingsContent.visibility == android.view.View.VISIBLE)
