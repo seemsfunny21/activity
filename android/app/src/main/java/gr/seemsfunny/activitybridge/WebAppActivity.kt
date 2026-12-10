@@ -51,19 +51,17 @@ class WebAppActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(7, 17, 31))
             setOnApplyWindowInsetsListener { view, insets ->
-                val topInset: Int
-                val bottomInset: Int
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    topInset = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
-                    bottomInset = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+                val safeInsets = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val bars = insets.getInsets(
+                        android.view.WindowInsets.Type.statusBars() or
+                            android.view.WindowInsets.Type.navigationBars()
+                    )
+                    bars.top to bars.bottom
                 } else {
                     @Suppress("DEPRECATION")
-                    run {
-                        topInset = insets.systemWindowInsetTop
-                        bottomInset = insets.systemWindowInsetBottom
-                    }
+                    insets.systemWindowInsetTop to insets.systemWindowInsetBottom
                 }
-                view.setPadding(0, topInset, 0, bottomInset)
+                view.setPadding(0, safeInsets.first, 0, safeInsets.second)
                 insets
             }
         }
