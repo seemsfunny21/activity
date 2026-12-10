@@ -3,7 +3,6 @@ package gr.seemsfunny.activitybridge
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -12,7 +11,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 
 class WebAppActivity : ComponentActivity() {
@@ -44,26 +42,11 @@ class WebAppActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(7, 17, 31)
         window.navigationBarColor = Color.rgb(7, 17, 31)
 
-        // Android 15 (targetSdk 35) draws app content edge-to-edge.
-        // Keep the embedded web app below the status bar and above system navigation,
-        // without changing the website's own browser layout or CSS.
+        // Let Android reserve the system-bar area once. Do not add manual
+        // top/bottom padding to the WebView: that was shrinking the embedded apps.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(7, 17, 31))
-            setOnApplyWindowInsetsListener { view, insets ->
-                val safeInsets = if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    val bars = insets.getInsets(
-                        android.view.WindowInsets.Type.statusBars() or
-                            android.view.WindowInsets.Type.navigationBars()
-                    )
-                    bars.top to bars.bottom
-                } else {
-                    @Suppress("DEPRECATION")
-                    insets.systemWindowInsetTop to insets.systemWindowInsetBottom
-                }
-                view.setPadding(0, safeInsets.first, 0, safeInsets.second)
-                insets
-            }
         }
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
