@@ -11,6 +11,7 @@
     <queries><package android:name="com.google.android.apps.healthdata"/></queries>
     <application android:label="Δραστηριότητα – Health Connect" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/ActivityTheme">
         <activity android:name=".DashboardActivity" android:exported="false"/>
+        <activity android:name=".WebAppActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter>
