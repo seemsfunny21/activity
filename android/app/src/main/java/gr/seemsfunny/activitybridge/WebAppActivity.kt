@@ -105,9 +105,30 @@ class WebAppActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
+                if (uri.scheme == "intent") {
+                    // Zelda emits Android intent:// links. WebView does not resolve these
+                    // like a browser, so parse the intent and hand it to our native host.
+                    try {
+                        val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                        val target = nativeIntent.data
+                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != packageName) return true
+                        if (target?.scheme != "seemsfunnyactivity" ||
+                            target.host !in setOf("connect", "zelda-connect")) return true
+                        nativeIntent.setPackage(packageName)
+                        nativeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        startActivity(nativeIntent)
+                    } catch (_: Exception) {
+                        // Keep the Zelda session intact if the native hand-off is unavailable.
+                    }
+                    return true
+                }
                 if (uri.scheme == "seemsfunnyactivity") {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(packageName))
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, uri)
+                                .setPackage(packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        )
                     } catch (_: Exception) {
                         // Keep the web app open if the native connection hand-off is unavailable.
                     }
