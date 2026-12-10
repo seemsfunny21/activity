@@ -44,9 +44,28 @@ class WebAppActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(7, 17, 31)
         window.navigationBarColor = Color.rgb(7, 17, 31)
 
+        // Android 15 (targetSdk 35) draws app content edge-to-edge.
+        // Keep the embedded web app below the status bar and above system navigation,
+        // without changing the website's own browser layout or CSS.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(7, 17, 31))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val topInset: Int
+                val bottomInset: Int
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    topInset = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
+                    bottomInset = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    run {
+                        topInset = insets.systemWindowInsetTop
+                        bottomInset = insets.systemWindowInsetBottom
+                    }
+                }
+                view.setPadding(0, topInset, 0, bottomInset)
+                insets
+            }
         }
 
         val toolbar = LinearLayout(this).apply {
@@ -146,6 +165,7 @@ class WebAppActivity : ComponentActivity() {
 
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        root.requestApplyInsets()
 
         if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
             // The previous page and its navigation history were restored.
