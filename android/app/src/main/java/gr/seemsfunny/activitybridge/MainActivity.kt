@@ -101,7 +101,11 @@ class MainActivity : ComponentActivity() {
             val b = Button(this).apply { text = label; textSize = 14f; isAllCaps = false; letterSpacing = 0.01f; setTextColor(Color.rgb(239,248,255)); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(24,91,157),Color.rgb(17,119,133))).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1),Color.rgb(61,143,191)) }; elevation = dp(3).toFloat(); minimumHeight = dp(56); setPadding(dp(12),dp(10),dp(12),dp(10)); setOnClickListener { action() } }
             root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
         }
-        button("Άμεσος συγχρονισμός") { syncVoltesSteps() }
+        root.addView(TextView(this).apply { text = "ΕΦΑΡΜΟΓΕΣ"; textSize = 11f; letterSpacing = 0.10f; setTextColor(Color.rgb(127,163,199)) }, LinearLayout.LayoutParams(-1,-2).apply { leftMargin = dp(4); topMargin = dp(2); bottomMargin = dp(8) })
+        button("🚴  Ποδηλασία") { openWebApp(WebAppActivity.APP_VOLTES) }
+        button("🗡  Zelda Traveler") { openWebApp(WebAppActivity.APP_ZELDA) }
+        button("↻  Συγχρονισμός") { syncVoltesSteps() }
+        root.addView(TextView(this).apply { text = "ΔΙΑΧΕΙΡΙΣΗ ΔΕΔΟΜΕΝΩΝ"; textSize = 11f; letterSpacing = 0.10f; setTextColor(Color.rgb(127,163,199)) }, LinearLayout.LayoutParams(-1,-2).apply { leftMargin = dp(4); topMargin = dp(8); bottomMargin = dp(8) })
         button("Δικαιώματα Health Connect") { if (client != null) requestPermissions.launch(setOf(stepsPermission)) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
         button("Προβολή μετρήσεων") { startActivity(android.content.Intent(this,DashboardActivity::class.java)) }
         button("Τοπικό ιστορικό") { showHistory() }
@@ -115,6 +119,10 @@ class MainActivity : ComponentActivity() {
             updateConnectedAppsStatus()
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleConnectIntent(intent)
+    }
+
+    private fun openWebApp(app: String) {
+        startActivity(Intent(this, WebAppActivity::class.java).putExtra(WebAppActivity.EXTRA_APP, app))
     }
 
     private fun updateConnectedAppsStatus() {
