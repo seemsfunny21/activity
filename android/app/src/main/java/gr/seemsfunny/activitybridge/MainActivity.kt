@@ -93,7 +93,82 @@ class MainActivity : ComponentActivity() {
         fun panelBackground() = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(20,45,75), Color.rgb(10,27,47))).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.rgb(48,91,135)) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(22),dp(18),dp(28)); setBackgroundColor(Color.rgb(7,17,31)) }
         root.addView(TextView(this).apply { text = "Δραστηριότητα"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
-        root.addView(TextView(this).apply { text = "HEALTH CONNECT  •  PRIVATE ACTIVITY"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
+        root.addView(TextView(this).apply { text = "HEALTH CONNECT  •  PRIVATE ACTIVITY"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
+
+        fun openWebApp(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                status.text = "Δεν βρέθηκε εφαρμογή για το άνοιγμα του συνδέσμου."
+            }
+        }
+        fun banner(title: String, subtitle: String, symbol: String, colors: IntArray, action: () -> Unit) {
+            val shape = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.argb(105, 190, 225, 255))
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(12), dp(14), dp(12))
+                background = shape
+                elevation = dp(4).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            val glyph = TextView(this).apply {
+                text = symbol
+                textSize = 30f
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            }
+            card.addView(glyph, LinearLayout.LayoutParams(dp(54), dp(54)))
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(8), 0)
+            }
+            labels.addView(TextView(this).apply {
+                text = title
+                textSize = 17f
+                setTextColor(Color.WHITE)
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            })
+            labels.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(Color.rgb(229, 239, 249))
+                setPadding(0, dp(3), 0, 0)
+            })
+            card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(TextView(this).apply {
+                text = "›"
+                textSize = 30f
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(24), -2))
+            root.addView(card, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(10) })
+        }
+
+        root.addView(TextView(this).apply {
+            text = "ΓΡΗΓΟΡΗ ΠΡΟΣΒΑΣΗ"
+            textSize = 11f
+            letterSpacing = 0.10f
+            setTextColor(Color.rgb(127,163,199))
+        }, LinearLayout.LayoutParams(-1,-2).apply { leftMargin = dp(4); bottomMargin = dp(9) })
+
+        banner("Ποδηλασία", "Voltes · διαδρομές και η παρέα μας", "🚴", intArrayOf(Color.rgb(17, 112, 82), Color.rgb(9, 65, 61))) {
+            openWebApp("https://seemsfunny21.github.io/voltes/")
+        }
+        banner("Zelda Traveler", "A Link to the Past · η περιπέτειά σου", "⚔", intArrayOf(Color.rgb(126, 91, 28), Color.rgb(67, 48, 34))) {
+            openWebApp("https://seemsfunny21.github.io/zeldatraveler/")
+        }
+        banner("Συγχρονισμός", "Health Connect → όλες οι συνδεδεμένες εφαρμογές", "↻", intArrayOf(Color.rgb(31, 91, 153), Color.rgb(21, 54, 105))) {
+            syncVoltesSteps()
+        }
+
         status = TextView(this).apply { text = "Έλεγχος Health Connect..."; textSize = 14f; setTextColor(Color.rgb(205,225,245)); setPadding(dp(15),dp(14),dp(15),dp(14)); background = panelBackground(); setLineSpacing(dp(3).toFloat(),1f) }
         root.addView(status, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
         root.addView(TextView(this).apply { text = "ΔΙΑΧΕΙΡΙΣΗ ΔΕΔΟΜΕΝΩΝ"; textSize = 11f; letterSpacing = 0.10f; setTextColor(Color.rgb(127,163,199)) }, LinearLayout.LayoutParams(-1,-2).apply { leftMargin = dp(4); bottomMargin = dp(8) })
@@ -101,7 +176,6 @@ class MainActivity : ComponentActivity() {
             val b = Button(this).apply { text = label; textSize = 14f; isAllCaps = false; letterSpacing = 0.01f; setTextColor(Color.rgb(239,248,255)); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(24,91,157),Color.rgb(17,119,133))).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1),Color.rgb(61,143,191)) }; elevation = dp(3).toFloat(); minimumHeight = dp(56); setPadding(dp(12),dp(10),dp(12),dp(10)); setOnClickListener { action() } }
             root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
         }
-        button("Άμεσος συγχρονισμός") { syncVoltesSteps() }
         button("Δικαιώματα Health Connect") { if (client != null) requestPermissions.launch(setOf(stepsPermission)) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
         button("Προβολή μετρήσεων") { startActivity(android.content.Intent(this,DashboardActivity::class.java)) }
         button("Τοπικό ιστορικό") { showHistory() }
