@@ -1,0 +1,157 @@
+package gr.seemsfunny.activitybridge
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import androidx.activity.ComponentActivity
+
+class WebAppActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_APP = "gr.seemsfunny.activitybridge.EXTRA_APP"
+        const val APP_VOLTES = "voltes"
+        const val APP_ZELDA = "zelda"
+
+        private const val VOLTES_URL = "https://seemsfunny21.github.io/voltes/"
+        private const val ZELDA_URL = "https://seemsfunny21.github.io/zeldatraveler/"
+    }
+
+    private lateinit var webView: WebView
+    private lateinit var progress: ProgressBar
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val app = intent.getStringExtra(EXTRA_APP)
+        val (title, startUrl) = when (app) {
+            APP_VOLTES -> "Ποδηλασία" to VOLTES_URL
+            APP_ZELDA -> "Zelda Traveler" to ZELDA_URL
+            else -> {
+                finish()
+                return
+            }
+        }
+
+        window.statusBarColor = Color.rgb(7, 17, 31)
+        window.navigationBarColor = Color.rgb(7, 17, 31)
+
+        // Let Android reserve the system-bar area once. Do not add manual
+        // top/bottom padding to the WebView: that was shrinking the embedded apps.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(7, 17, 31))
+        }
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.VISIBLE
+        }
+        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
+
+        webView = WebView(this)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                progress.progress = newProgress
+                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                if (uri.scheme == "intent") {
+                    // Zelda emits Android intent:// links. WebView does not resolve these
+                    // like a browser, so parse the intent and hand it to our native host.
+                    try {
+                        val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                        val target = nativeIntent.data
+                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != packageName) return true
+                        if (target?.scheme != "seemsfunnyactivity" ||
+                            target.host !in setOf("connect", "zelda-connect")) return true
+                        nativeIntent.setPackage(packageName)
+                        nativeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        startActivity(nativeIntent)
+                    } catch (_: Exception) {
+                        // Keep the Zelda session intact if the native hand-off is unavailable.
+                    }
+                    return true
+                }
+                if (uri.scheme == "seemsfunnyactivity") {
+                    try {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, uri)
+                                .setPackage(packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        )
+                    } catch (_: Exception) {
+                        // Keep the web app open if the native connection hand-off is unavailable.
+                    }
+                    return true
+                }
+                if (uri.scheme == "https" || uri.scheme == "http") return false
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (_: Exception) {
+                    true
+                }
+            }
+        }
+
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        root.requestApplyInsets()
+
+        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
+            // The previous page and its navigation history were restored.
+        } else {
+            webView.loadUrl(startUrl)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::webView.isInitialized) webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for WebView history navigation")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = WebViewClient()
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+}

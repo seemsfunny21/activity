@@ -1,8 +1,41 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+
+val stableStorePath = System.getenv("ACTIVITY_KEYSTORE_PATH")
+val stableStorePassword = System.getenv("ACTIVITY_KEYSTORE_PASSWORD")
+val stableKeyAlias = System.getenv("ACTIVITY_KEY_ALIAS")
+val stableKeyPassword = System.getenv("ACTIVITY_KEY_PASSWORD")
+
 android {
     namespace = "gr.seemsfunny.activitybridge"
     compileSdk = 36
-    defaultConfig { applicationId = "gr.seemsfunny.activitybridge"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "0.8" }
+    defaultConfig {
+        applicationId = "gr.seemsfunny.activitybridge"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 11
+        versionName = "1.1"
+    }
+    signingConfigs {
+        if (!stableStorePath.isNullOrBlank() &&
+            !stableStorePassword.isNullOrBlank() &&
+            !stableKeyAlias.isNullOrBlank() &&
+            !stableKeyPassword.isNullOrBlank()
+        ) {
+            create("stable") {
+                storeFile = file(stableStorePath)
+                storePassword = stableStorePassword
+                keyAlias = stableKeyAlias
+                keyPassword = stableKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            if (signingConfigs.findByName("stable") != null) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

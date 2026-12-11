@@ -92,21 +92,166 @@ class MainActivity : ComponentActivity() {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun panelBackground() = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(20,45,75), Color.rgb(10,27,47))).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.rgb(48,91,135)) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(22),dp(18),dp(28)); setBackgroundColor(Color.rgb(7,17,31)) }
-        root.addView(TextView(this).apply { text = "Δραστηριότητα"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
-        root.addView(TextView(this).apply { text = "HEALTH CONNECT  •  PRIVATE ACTIVITY"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
-        status = TextView(this).apply { text = "Έλεγχος Health Connect..."; textSize = 14f; setTextColor(Color.rgb(205,225,245)); setPadding(dp(15),dp(14),dp(15),dp(14)); background = panelBackground(); setLineSpacing(dp(3).toFloat(),1f) }
-        root.addView(status, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
-        root.addView(TextView(this).apply { text = "ΔΙΑΧΕΙΡΙΣΗ ΔΕΔΟΜΕΝΩΝ"; textSize = 11f; letterSpacing = 0.10f; setTextColor(Color.rgb(127,163,199)) }, LinearLayout.LayoutParams(-1,-2).apply { leftMargin = dp(4); bottomMargin = dp(8) })
-        fun button(label: String, action: () -> Unit) {
-            val b = Button(this).apply { text = label; textSize = 14f; isAllCaps = false; letterSpacing = 0.01f; setTextColor(Color.rgb(239,248,255)); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(24,91,157),Color.rgb(17,119,133))).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1),Color.rgb(61,143,191)) }; elevation = dp(3).toFloat(); minimumHeight = dp(56); setPadding(dp(12),dp(10),dp(12),dp(10)); setOnClickListener { action() } }
-            root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
+        root.addView(TextView(this).apply { text = "Παιχνίδια"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
+        root.addView(TextView(this).apply { text = "ΠΟΔΗΛΑΣΙΑ  •  ZELDA  •  ΣΥΓΧΡΟΝΙΣΜΟΣ"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
+        fun banner(icon: String, title: String, subtitle: String, colors: IntArray, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(19), dp(13), dp(15), dp(13))
+                minimumHeight = dp(98)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                    cornerRadius = dp(21).toFloat()
+                    setStroke(dp(1), Color.argb(100, 220, 240, 255))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+                elevation = dp(5).toFloat()
+            }
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            labels.addView(TextView(this).apply {
+                text = title
+                textSize = 19f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            labels.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(Color.rgb(235, 243, 250))
+                setPadding(0, dp(4), 0, 0)
+                maxLines = 2
+            })
+            item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                rightMargin = dp(10)
+            })
+            val iconBubble = TextView(this).apply {
+                text = icon
+                textSize = 34f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(48, 255, 255, 255))
+                    setStroke(dp(1), Color.argb(105, 255, 255, 255))
+                }
+            }
+            item.addView(iconBubble, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                rightMargin = dp(7)
+            })
+            item.addView(TextView(this).apply {
+                text = "›"
+                textSize = 29f
+                setTextColor(Color.argb(235, 255, 255, 255))
+                gravity = android.view.Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(18), -2))
+            root.addView(item, LinearLayout.LayoutParams(-1, dp(98)).apply {
+                bottomMargin = dp(13)
+            })
         }
-        button("Άμεσος συγχρονισμός") { syncVoltesSteps() }
-        button("Δικαιώματα Health Connect") { if (client != null) requestPermissions.launch(setOf(stepsPermission)) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
-        button("Προβολή μετρήσεων") { startActivity(android.content.Intent(this,DashboardActivity::class.java)) }
-        button("Τοπικό ιστορικό") { showHistory() }
-        button("Κρυπτογραφημένο αντίγραφο") { backup() }
-        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync");lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το τοπικό ιστορικό." }}.show() }
+
+        fun sectionLabel(label: String) {
+            root.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                letterSpacing = 0.10f
+                setTextColor(Color.rgb(127, 163, 199))
+            }, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(4)
+                topMargin = dp(5)
+                bottomMargin = dp(9)
+            })
+        }
+
+        val settingsContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(12), dp(12), dp(12), dp(4))
+            background = panelBackground()
+        }
+
+        fun settingButton(label: String, action: () -> Unit) {
+            val b = Button(this).apply {
+                text = label
+                textSize = 13f
+                isAllCaps = false
+                setTextColor(Color.rgb(225, 239, 251))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.rgb(18, 43, 69), Color.rgb(15, 54, 72))
+                ).apply {
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.rgb(43, 88, 121))
+                }
+                minimumHeight = dp(48)
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setOnClickListener { action() }
+            }
+            settingsContent.addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+
+        sectionLabel("ΕΦΑΡΜΟΓΕΣ")
+        banner("🚴", "Ποδηλασία", "Η παρέα μας, οι διαδρομές μας",
+            intArrayOf(Color.rgb(19, 88, 137), Color.rgb(12, 113, 120))) {
+            openWebApp(WebAppActivity.APP_VOLTES)
+        }
+        banner("🗡", "Zelda Traveler", "Το ταξίδι συνεχίζεται εδώ",
+            intArrayOf(Color.rgb(73, 52, 94), Color.rgb(117, 78, 42))) {
+            openWebApp(WebAppActivity.APP_ZELDA)
+        }
+        banner("↻", "Συγχρονισμός", "Ενημέρωση βημάτων σε όλες τις συνδεδεμένες εφαρμογές",
+            intArrayOf(Color.rgb(20, 76, 105), Color.rgb(21, 105, 94))) {
+            syncVoltesSteps()
+        }
+
+        status = TextView(this).apply {
+            text = "Έλεγχος Health Connect..."
+            textSize = 14f
+            setTextColor(Color.rgb(205, 225, 245))
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = panelBackground()
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(15)
+        })
+
+        sectionLabel("ΔΙΑΧΕΙΡΙΣΗ")
+        banner("⚙", "Ρυθμίσεις", "Health Connect, μετρήσεις, ιστορικό και αντίγραφα",
+            intArrayOf(Color.rgb(31, 48, 69), Color.rgb(24, 67, 76))) {
+            settingsContent.visibility = if (settingsContent.visibility == android.view.View.VISIBLE)
+                android.view.View.GONE else android.view.View.VISIBLE
+        }
+        settingButton("Δικαιώματα Health Connect · όλες οι μετρήσεις") {
+            if (client != null) requestPermissions.launch(permissions)
+            else status.text = "Το Health Connect δεν είναι διαθέσιμο."
+        }
+        settingButton("Προβολή μετρήσεων") {
+            startActivity(android.content.Intent(this, DashboardActivity::class.java))
+        }
+        settingButton("Τοπικό ιστορικό") { showHistory() }
+        settingButton("Κρυπτογραφημένο αντίγραφο") { backup() }
+        settingButton("Διαγραφή ιστορικού") {
+            AlertDialog.Builder(this)
+                .setMessage("Να διαγραφούν οι τοπικές μετρήσεις;")
+                .setNegativeButton("Άκυρο", null)
+                .setPositiveButton("Διαγραφή") { _, _ ->
+                    WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync")
+                    lifecycleScope.launch {
+                        withContext(Dispatchers.IO) { PrivateStore.clear(this@MainActivity) }
+                        status.text = "Διαγράφηκε το τοπικό ιστορικό."
+                    }
+                }.show()
+        }
+        root.addView(settingsContent, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = -dp(4)
+            bottomMargin = dp(12)
+        })
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.rgb(7,17,31)); clipToPadding = false; addView(root) })
         WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync")
         PrivateStore.setEnabled(this, false)
@@ -115,6 +260,10 @@ class MainActivity : ComponentActivity() {
             updateConnectedAppsStatus()
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleConnectIntent(intent)
+    }
+
+    private fun openWebApp(app: String) {
+        startActivity(Intent(this, WebAppActivity::class.java).putExtra(WebAppActivity.EXTRA_APP, app))
     }
 
     private fun updateConnectedAppsStatus() {
