@@ -94,49 +94,64 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(22),dp(18),dp(28)); setBackgroundColor(Color.rgb(7,17,31)) }
         root.addView(TextView(this).apply { text = "Παιχνίδια"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
         root.addView(TextView(this).apply { text = "ΠΟΔΗΛΑΣΙΑ  •  ZELDA  •  ΣΥΓΧΡΟΝΙΣΜΟΣ"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
-        status = TextView(this).apply { text = "Έλεγχος Health Connect..."; textSize = 14f; setTextColor(Color.rgb(205,225,245)); setPadding(dp(15),dp(14),dp(15),dp(14)); background = panelBackground(); setLineSpacing(dp(3).toFloat(),1f) }
-        root.addView(status, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
         fun banner(icon: String, title: String, subtitle: String, colors: IntArray, action: () -> Unit) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(18), dp(15), dp(16), dp(15))
-                minimumHeight = dp(82)
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
-                    cornerRadius = dp(19).toFloat()
-                    setStroke(dp(1), Color.rgb(67, 151, 190))
+                setPadding(dp(19), dp(13), dp(15), dp(13))
+                minimumHeight = dp(98)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                    cornerRadius = dp(21).toFloat()
+                    setStroke(dp(1), Color.argb(100, 220, 240, 255))
                 }
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { action() }
-                elevation = dp(2).toFloat()
+                elevation = dp(5).toFloat()
             }
-            item.addView(TextView(this).apply {
-                text = icon
-                textSize = 29f
-                gravity = android.view.Gravity.CENTER
-                setTextColor(Color.WHITE)
-            }, LinearLayout.LayoutParams(dp(48), -2).apply { rightMargin = dp(13) })
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
             labels.addView(TextView(this).apply {
                 text = title
-                textSize = 18f
+                textSize = 19f
                 typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-                setTextColor(Color.rgb(248, 252, 255))
+                setTextColor(Color.WHITE)
             })
             labels.addView(TextView(this).apply {
                 text = subtitle
                 textSize = 12f
-                setTextColor(Color.rgb(213, 233, 246))
-                setPadding(0, dp(3), 0, 0)
+                setTextColor(Color.rgb(235, 243, 250))
+                setPadding(0, dp(4), 0, 0)
+                maxLines = 2
             })
-            item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                rightMargin = dp(10)
+            })
+            val iconBubble = TextView(this).apply {
+                text = icon
+                textSize = 34f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(48, 255, 255, 255))
+                    setStroke(dp(1), Color.argb(105, 255, 255, 255))
+                }
+            }
+            item.addView(iconBubble, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                rightMargin = dp(7)
+            })
             item.addView(TextView(this).apply {
                 text = "›"
-                textSize = 30f
-                setTextColor(Color.rgb(224, 242, 255))
+                textSize = 29f
+                setTextColor(Color.argb(235, 255, 255, 255))
+                gravity = android.view.Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(18), -2))
+            root.addView(item, LinearLayout.LayoutParams(-1, dp(98)).apply {
+                bottomMargin = dp(13)
             })
-            root.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
 
         fun sectionLabel(label: String) {
@@ -192,6 +207,19 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.rgb(20, 76, 105), Color.rgb(21, 105, 94))) {
             syncVoltesSteps()
         }
+
+        status = TextView(this).apply {
+            text = "Έλεγχος Health Connect..."
+            textSize = 14f
+            setTextColor(Color.rgb(205, 225, 245))
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = panelBackground()
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(15)
+        })
 
         sectionLabel("ΔΙΑΧΕΙΡΙΣΗ")
         banner("⚙", "Ρυθμίσεις", "Health Connect, μετρήσεις, ιστορικό και αντίγραφα",
