@@ -17,8 +17,8 @@ Never commit real health records, exports, backups, passwords, or screenshots co
 
 - Permission-gated reads for steps, heart-rate samples, resting heart rate, oxygen saturation, sleep-session duration, active calories, and exercise/distance records.
 - Manual local sync for the latest 7 or 30 days; when paired with Voltes, daily aggregate step totals are uploaded for automatic rewards.
-- Immediate sync only: one user action reads the last 7 days of Health Connect aggregate steps once and sends the same daily rows to all authorized destinations. No periodic or background uploads are scheduled. Pairing a Zelda destination does not trigger an automatic upload; the user presses the immediate-sync button.
-- Atomic app-private JSON history, a local read-only dashboard, and password-protected backup export.
+- Immediate sync reads the last 7 days of Health Connect aggregate steps once and sends the same daily rows to all authorized destinations. After a successful manual sync or pairing, a periodic WorkManager background sync (every 6 hours, network required, exponential backoff) sends the same 7-day daily totals; it needs the Health Connect background-read permission, requested from the existing Health Connect permissions button. Clearing local history cancels background sync. Local merging is de-duplicated by record key, so retries never double-count.
+- Atomic app-private history encrypted at rest with an Android Keystore AES-GCM key (legacy plaintext files migrate automatically on first read), a local read-only dashboard, and password-protected backup export.
 - Daily step totals use Health Connect aggregation across authorized sources, allowing Health Connect to apply its source-priority and overlap-deduplication rules. Other raw health records retain their originating app package as source metadata; this does not verify a physical watch model.
 - Sleep is represented as session duration, not validated sleep stages.
 

@@ -34,7 +34,7 @@ class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Με τον άμεσο συγχρονισμό στέλνει μόνο τα ημερήσια συγκεντρωτικά βήματα στις εφαρμογές που έχεις συνδέσει και εξουσιοδοτήσει. Δεν αποστέλλει καρδιακούς παλμούς, ύπνο ή διαδρομές GPS. Το ιδιωτικό ιστορικό παραμένει στη συσκευή. Κάθε εφαρμογή διαχειρίζεται ξεχωριστά τη δική της σύνδεση."
+            text = "Η εφαρμογή διαβάζει μόνο τις μετρήσεις που επιτρέπεις στο Health Connect. Με τον άμεσο συγχρονισμό — και στη συνέχεια περιοδικά στο παρασκήνιο, αν δώσεις την αντίστοιχη άδεια Health Connect — στέλνει μόνο τα ημερήσια συγκεντρωτικά βήματα στις εφαρμογές που έχεις συνδέσει και εξουσιοδοτήσει. Δεν αποστέλλει καρδιακούς παλμούς, ύπνο ή διαδρομές GPS. Το ιδιωτικό ιστορικό παραμένει κρυπτογραφημένο στη συσκευή. Κάθε εφαρμογή διαχειρίζεται ξεχωριστά τη δική της σύνδεση."
             setPadding(32,32,32,32)
         })
     }
@@ -102,14 +102,13 @@ class MainActivity : ComponentActivity() {
             root.addView(b, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(10) })
         }
         button("Άμεσος συγχρονισμός") { syncVoltesSteps() }
-        button("Δικαιώματα Health Connect") { if (client != null) requestPermissions.launch(setOf(stepsPermission)) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
+        button("Δικαιώματα Health Connect") { if (client != null) requestPermissions.launch(setOf(stepsPermission, "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")) else status.text = "Το Health Connect δεν είναι διαθέσιμο." }
         button("Προβολή μετρήσεων") { startActivity(android.content.Intent(this,DashboardActivity::class.java)) }
         button("Τοπικό ιστορικό") { showHistory() }
         button("Κρυπτογραφημένο αντίγραφο") { backup() }
-        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync");lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το τοπικό ιστορικό." }}.show() }
+        button("Διαγραφή ιστορικού") { AlertDialog.Builder(this).setMessage("Να διαγραφούν οι τοπικές μετρήσεις;").setNegativeButton("Άκυρο",null).setPositiveButton("Διαγραφή"){_,_->BackgroundSync.cancel(this);lifecycleScope.launch { withContext(Dispatchers.IO){PrivateStore.clear(this@MainActivity)};status.text="Διαγράφηκε το τοπικό ιστορικό." }}.show() }
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.rgb(7,17,31)); clipToPadding = false; addView(root) })
-        WorkManager.getInstance(this).cancelUniqueWork("activity-night-sync")
-        PrivateStore.setEnabled(this, false)
+        BackgroundSync.scheduleIfEnabled(this)
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
             updateConnectedAppsStatus()
@@ -170,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     status.text = "Καταχώριση ασφαλούς σύνδεσης..."
                     withContext(Dispatchers.IO) { ActivityCloud.exchangeZeldaDevicePairCode(this@MainActivity, code) }
+                    BackgroundSync.schedule(this@MainActivity)
                     status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
                 } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε." }
             }
@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
             try {
                 status.text = "Καταχώριση ασφαλούς σύνδεσης..."
                 withContext(Dispatchers.IO) { ActivityCloud.exchangePairCode(this@MainActivity, code) }
+                BackgroundSync.schedule(this@MainActivity)
                 status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
             } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου." }
         }
@@ -227,6 +228,7 @@ class MainActivity : ComponentActivity() {
                         .put("localRecords", local.getJSONArray("records").length())
                         .put("newRecords", incoming.length())
                 }
+                BackgroundSync.schedule(this@MainActivity)
                 val connected = result.optInt("connected")
                 val successful = result.optInt("successful")
                 val saved = result.optInt("saved")

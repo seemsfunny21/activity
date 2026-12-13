@@ -3,6 +3,10 @@ android {
     namespace = "gr.seemsfunny.activitybridge"
     compileSdk = 36
     defaultConfig { applicationId = "gr.seemsfunny.activitybridge"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "0.8" }
+    buildTypes {
+        // Release builds are never debuggable, even if built locally.
+        getByName("release") { isDebuggable = false }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
