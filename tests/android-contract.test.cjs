@@ -1,0 +1,35 @@
+// Static contract checks for the Android background-sync / encryption work.
+// These guard against regressions that a JVM-less CI web job can still see:
+// the worker must not return to a no-op, history must stay encrypted at rest
+// with legacy migration, and release builds must stay non-debuggable.
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+let passed = 0;
+function check(name, condition) {
+  if (!condition) { console.error('FAIL ' + name); process.exit(1); }
+  passed++; console.log('PASS ' + name);
+}
+const healthSync = read('android/app/src/main/java/gr/seemsfunny/activitybridge/HealthSync.kt');
+const main = read('android/app/src/main/java/gr/seemsfunny/activitybridge/MainActivity.kt');
+const dashboard = read('android/app/src/main/java/gr/seemsfunny/activitybridge/DashboardActivity.kt');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+const gradle = read('android/app/build.gradle.kts');
+
+check('worker is not a no-op', !healthSync.includes('background uploads are disabled'));
+check('worker runs the manual-sync payload', healthSync.includes('HealthReader.dailySteps(hc, 7)') && healthSync.includes('syncConnectedDestinations(context, daily)'));
+check('periodic work enqueued with network constraint', healthSync.includes('enqueueUniquePeriodicWork') && healthSync.includes('NetworkType.CONNECTED'));
+check('backoff configured', healthSync.includes('BackoffPolicy.EXPONENTIAL'));
+check('background merge is generation-guarded', healthSync.includes('background = true'));
+check('history encrypted with Keystore AES-GCM', healthSync.includes('activity-encrypted-v1:') && healthSync.includes('AES/GCM/NoPadding') && healthSync.includes('AndroidKeyStore'));
+check('legacy plaintext migration present', healthSync.includes('Legacy plaintext history') && healthSync.includes('writeEncrypted(context, parsed)'));
+check('merge writes encrypted only', healthSync.includes('writeEncrypted(context, result)') && !healthSync.includes('result.toString().toByteArray'));
+check('background permission declared', manifest.includes('android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND'));
+check('background permission requested from existing button', main.includes('READ_HEALTH_DATA_IN_BACKGROUND'));
+check('app no longer disables sync on launch', !main.includes('PrivateStore.setEnabled(this, false)'));
+check('clearing history cancels background sync', main.includes('BackgroundSync.cancel(this)'));
+check('release build explicitly non-debuggable', gradle.includes('isDebuggable = false'));
+check('webview mixed content blocked', dashboard.includes('MIXED_CONTENT_NEVER_ALLOW'));
+check('webview third-party cookies blocked', dashboard.includes('setAcceptThirdPartyCookies(web,false)'));
+console.log(passed + ' android contract tests passed');

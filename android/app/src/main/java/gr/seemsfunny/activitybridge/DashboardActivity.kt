@@ -2,6 +2,8 @@ package gr.seemsfunny.activitybridge
 
 import android.os.Bundle
 import android.webkit.WebView
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -27,6 +29,9 @@ class DashboardActivity:ComponentActivity(){
         web.settings.domStorageEnabled=false
         web.settings.setSupportMultipleWindows(false)
         web.settings.javaScriptCanOpenWindowsAutomatically=false
+        web.settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        CookieManager.getInstance().setAcceptCookie(false)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest)=true
             override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse{
