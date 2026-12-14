@@ -1,14 +1,23 @@
 package gr.seemsfunny.activitybridge
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import android.util.Base64
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +26,13 @@ import java.time.Duration
 import java.time.ZoneId
 import java.time.format.DateTimeFormatterBuilder
 import java.io.File
+import java.io.IOException
+import java.security.KeyStore
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 object HealthReader {
     val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
@@ -184,16 +200,65 @@ object HealthReader {
     }
 }
 object PrivateStore {
+    // Local health history is encrypted at rest with an Android Keystore
+    // AES-GCM key (same pattern as the cloud tokens). Files written by older
+    // versions are plaintext JSON; they are migrated in place on first read
+    // without losing records. A decrypt failure throws and never erases data.
+    private const val ENCRYPTED_PREFIX = "activity-encrypted-v1:"
+    private const val KEY_ALIAS = "activity.private-history.v1"
     private fun file(context: Context) = AtomicFile(File(context.filesDir, "activity-private-v1.json"))
     private fun key(r: JSONObject) = JSONArray().put(r.getString("source")).put(r.getString("type")).put(r.getString("id")).toString()
     private fun prefs(context: Context)=context.getSharedPreferences("activity-sync-control",Context.MODE_PRIVATE)
     @Synchronized fun generation(context:Context)=prefs(context).getLong("generation",0L)
     @Synchronized fun enabled(context:Context)=prefs(context).getBoolean("enabled",false)
-    @Synchronized fun setEnabled(context:Context,value:Boolean){val p=prefs(context);check(p.edit().putBoolean("enabled",value).putLong("generation",generation(context)+1).commit())}
+    @Synchronized fun setEnabled(context:Context,value:Boolean){
+        if (value && enabled(context)) return
+        val p=prefs(context);check(p.edit().putBoolean("enabled",value).putLong("generation",generation(context)+1).commit())
+    }
+    private fun encryptionKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+    private fun encrypt(plain: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
+        val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return ENCRYPTED_PREFIX + Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+    private fun decrypt(packed: String): String {
+        val parts = packed.removePrefix(ENCRYPTED_PREFIX).split(":", limit = 2)
+        require(parts.size == 2) { "Corrupt encrypted history" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+        return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
+    }
+    private fun writeEncrypted(context: Context, value: JSONObject) {
+        val f = file(context)
+        val stream = f.startWrite()
+        try { stream.write(encrypt(value.toString()).toByteArray(Charsets.UTF_8)); f.finishWrite(stream) }
+        catch (e: Exception) { f.failWrite(stream); throw e }
+    }
     @Synchronized fun snapshot(context: Context): JSONObject {
         val f=file(context)
-        return if(f.baseFile.exists() || File(f.baseFile.path+".bak").exists()) JSONObject(f.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
-        else JSONObject().put("version",1).put("records",JSONArray())
+        if(!(f.baseFile.exists() || File(f.baseFile.path+".bak").exists()))
+            return JSONObject().put("version",1).put("records",JSONArray())
+        val raw = f.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+        if (raw.startsWith(ENCRYPTED_PREFIX)) return JSONObject(decrypt(raw))
+        // Legacy plaintext history: parse first, then migrate to encrypted
+        // storage. If migration writing fails the plaintext file is kept.
+        val parsed = JSONObject(raw)
+        runCatching { writeEncrypted(context, parsed) }
+        return parsed
     }
     @Synchronized fun merge(context: Context, incoming: JSONArray, expectedGeneration:Long, background:Boolean=false): JSONObject {
         check(generation(context)==expectedGeneration && (!background || enabled(context))) {"Sync was cancelled or history cleared"}
@@ -205,15 +270,73 @@ object PrivateStore {
         require(map.size <= 250000)
         val merged=JSONArray();map.values.forEach { merged.put(it) }
         val result=JSONObject().put("version",1).put("records",merged).put("lastSync",Instant.now().toString())
-        val f=file(context)
-        val stream=f.startWrite()
-        try {stream.write(result.toString().toByteArray(Charsets.UTF_8));f.finishWrite(stream)}
-        catch(e:Exception){f.failWrite(stream);throw e}
+        writeEncrypted(context, result)
         return result
     }
     @Synchronized fun clear(context:Context){setEnabled(context,false);file(context).delete()}
 }
+object BackgroundSync {
+    const val UNIQUE_NAME = "activity-background-sync"
+    private const val LEGACY_UNIQUE_NAME = "activity-night-sync"
+
+    // Periodic background sync is opt-in through use: it is scheduled after a
+    // successful manual sync or pairing, and cancelled when history is
+    // cleared. Every 6 hours with a network constraint; the payload is the
+    // same 7-day daily-step totals as the manual sync, and local merging is
+    // de-duplicated by record key, so retries never double-count.
+    fun schedule(context: Context) {
+        PrivateStore.setEnabled(context, true)
+        val request = PeriodicWorkRequestBuilder<HealthSyncWorker>(6, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+            .build()
+        val manager = WorkManager.getInstance(context)
+        manager.enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        manager.cancelUniqueWork(LEGACY_UNIQUE_NAME)
+    }
+
+    fun scheduleIfEnabled(context: Context) {
+        if (PrivateStore.enabled(context)) schedule(context)
+        else WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_NAME)
+    }
+
+    fun cancel(context: Context) {
+        val manager = WorkManager.getInstance(context)
+        manager.cancelUniqueWork(UNIQUE_NAME)
+        manager.cancelUniqueWork(LEGACY_UNIQUE_NAME)
+    }
+}
+
 class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
-    // No-op for jobs persisted by older versions: background uploads are disabled.
-    override suspend fun doWork(): Result = Result.success()
+    override suspend fun doWork(): Result {
+        val context = applicationContext
+        if (!PrivateStore.enabled(context)) return Result.success()
+        if (ActivityCloud.connectedDestinationCount(context) == 0) return Result.success()
+        if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return Result.success()
+        return try {
+            val hc = HealthConnectClient.getOrCreate(context)
+            val granted = hc.permissionController.getGrantedPermissions()
+            if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) return Result.success()
+            val generation = PrivateStore.generation(context)
+            val daily = HealthReader.dailySteps(hc, 7)
+            val incoming = HealthReader.collect(hc, 7, daily)
+            PrivateStore.merge(context, incoming, generation, background = true)
+            val cloud = ActivityCloud.syncConnectedDestinations(context, daily)
+            if (cloud.optInt("successful") < cloud.optInt("connected") && runAttemptCount < 3) Result.retry()
+            else Result.success()
+        } catch (e: IOException) {
+            if (runAttemptCount < 5) Result.retry() else Result.failure()
+        } catch (e: SecurityException) {
+            // Missing background permission or expired pairing: needs the user,
+            // retrying in the background cannot fix it.
+            Result.success()
+        } catch (e: IllegalStateException) {
+            // No steps yet, or sync cancelled by clearing history.
+            Result.success()
+        } catch (e: Exception) {
+            if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
+    }
 }

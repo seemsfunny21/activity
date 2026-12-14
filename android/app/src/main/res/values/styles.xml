@@ -2,6 +2,8 @@
 <resources>
     <style name="ActivityTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowNoTitle">true</item>
+        <!-- Keep the Android 15 system bars outside the WebView viewport. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
         <item name="android:windowBackground">@color/activity_background</item>
         <item name="android:statusBarColor">@color/activity_background</item>
         <item name="android:navigationBarColor">@color/activity_background</item>
