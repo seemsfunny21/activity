@@ -89,7 +89,7 @@ class WebAppActivity : ComponentActivity() {
                         val target = nativeIntent.data
                         if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != packageName) return true
                         if (target?.scheme != "seemsfunnyactivity" ||
-                            target.host !in setOf("connect", "zelda-connect")) return true
+                            target.host !in setOf("connect", "zelda-connect", "steps")) return true
                         nativeIntent.setPackage(packageName)
                         nativeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         startActivity(nativeIntent)
