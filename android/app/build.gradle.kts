@@ -12,8 +12,8 @@ android {
         applicationId = "gr.seemsfunny.activitybridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.5"
+        versionCode = 16
+        versionName = "1.6"
     }
     signingConfigs {
         if (!stableStorePath.isNullOrBlank() &&
@@ -36,8 +36,6 @@ android {
             }
         }
         getByName("release") {
-            // Release builds are never debuggable and use the same stable
-            // signing key, so the APK updates in place.
             isDebuggable = false
             if (signingConfigs.findByName("stable") != null) {
                 signingConfig = signingConfigs.getByName("stable")
