@@ -204,11 +204,11 @@ class MainActivity : ComponentActivity() {
         sectionLabel("ΕΦΑΡΜΟΓΕΣ")
         banner("🚴", "Ποδηλασία", "Η παρέα μας, οι διαδρομές μας",
             intArrayOf(Color.rgb(19, 88, 137), Color.rgb(12, 113, 120))) {
-            openWebApp(WebAppActivity.APP_VOLTES)
+            syncRequestedTarget(WebAppActivity.APP_VOLTES)
         }
         banner("🗡", "Zelda Traveler", "Το ταξίδι συνεχίζεται εδώ",
             intArrayOf(Color.rgb(73, 52, 94), Color.rgb(117, 78, 42))) {
-            openWebApp(WebAppActivity.APP_ZELDA)
+            syncRequestedTarget(WebAppActivity.APP_ZELDA)
         }
         banner("↻", "Συγχρονισμός", "Ενημέρωση βημάτων σε όλες τις συνδεδεμένες εφαρμογές",
             intArrayOf(Color.rgb(20, 76, 105), Color.rgb(21, 105, 94))) {
@@ -343,6 +343,7 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.IO) { ActivityCloud.exchangeZeldaDevicePairCode(this@MainActivity, code) }
                     BackgroundSync.schedule(this@MainActivity)
                     status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
+                    syncRequestedTarget("zelda")
                 } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε." }
             }
             return
@@ -356,6 +357,7 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) { ActivityCloud.exchangePairCode(this@MainActivity, code) }
                 BackgroundSync.schedule(this@MainActivity)
                 status.text = "✓ Η σύνδεση καταχωρίστηκε. " + ActivityCloud.connectedDestinationCount(this@MainActivity) + " εφαρμογές είναι έτοιμες για άμεσο συγχρονισμό."
+                syncRequestedTarget("voltes")
             } catch (e: Exception) { status.text = e.message ?: "Η σύνδεση απέτυχε. Άνοιξε ξανά τη σύνδεση από το προφίλ σου." }
         }
     }
@@ -371,6 +373,7 @@ class MainActivity : ComponentActivity() {
         val hc = client
         if (hc == null) {
             status.text = "Το Health Connect δεν είναι διαθέσιμο."
+            openWebApp(target)
             return
         }
         val linked = if (target == "zelda") ActivityCloud.hasZeldaDeviceToken(this) else ActivityCloud.hasToken(this)
@@ -380,6 +383,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Δεν έχει συνδεθεί ακόμη ο λογαριασμός Ποδηλασίας με το Activity. Άνοιξε τις ρυθμίσεις προφίλ της Ποδηλασίας και επίλεξε «Σύνδεση Activity»."
             }
+            openWebApp(target)
             return
         }
         lifecycleScope.launch {
@@ -401,6 +405,7 @@ class MainActivity : ComponentActivity() {
                 }
                 BackgroundSync.schedule(this@MainActivity)
                 status.text = "✓ Ο συγχρονισμός " + (if (target == "zelda") "Zelda" else "Ποδηλασίας") + " ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα βημάτων."
+                openWebApp(target)
             } catch (e: Exception) {
                 status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων."
             }
