@@ -370,10 +370,12 @@ class MainActivity : ComponentActivity() {
         status.text = "Άνοιξε την εφαρμογή που θέλεις να συνδέσεις και ενεργοποίησε από τις ρυθμίσεις της τη σύνδεση με το Activity."
     }
     private fun syncRequestedTarget(target: String) {
+        // Navigation must not depend on Health Connect, account pairing, or cloud
+        // sync succeeding. Open the requested web app first; sync runs independently.
+        openWebApp(target)
         val hc = client
         if (hc == null) {
             status.text = "Το Health Connect δεν είναι διαθέσιμο."
-            openWebApp(target)
             return
         }
         val linked = if (target == "zelda") ActivityCloud.hasZeldaDeviceToken(this) else ActivityCloud.hasToken(this)
@@ -383,7 +385,6 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Δεν έχει συνδεθεί ακόμη ο λογαριασμός Ποδηλασίας με το Activity. Άνοιξε τις ρυθμίσεις προφίλ της Ποδηλασίας και επίλεξε «Σύνδεση Activity»."
             }
-            openWebApp(target)
             return
         }
         lifecycleScope.launch {
@@ -405,9 +406,8 @@ class MainActivity : ComponentActivity() {
                 }
                 BackgroundSync.schedule(this@MainActivity)
                 status.text = "✓ Ο συγχρονισμός " + (if (target == "zelda") "Zelda" else "Ποδηλασίας") + " ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα βημάτων."
-                openWebApp(target)
             } catch (e: Exception) {
-                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων."
+                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων. Η εφαρμογή άνοιξε κανονικά."
             }
         }
     }
