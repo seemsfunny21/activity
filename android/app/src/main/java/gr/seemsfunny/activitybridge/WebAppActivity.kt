@@ -52,9 +52,30 @@ class WebAppActivity : ComponentActivity() {
             progress = 0
             visibility = View.VISIBLE
         }
-        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
+        progress.isClickable = false\n        progress.isFocusable = false\n        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
 
-        webView = WebView(this).apply { setBackgroundColor(Color.rgb(7, 17, 31)) }
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.rgb(7, 17, 31))
+            isEnabled = true
+            isClickable = true
+            isLongClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = true
+            // Keep the WebView as the touch target inside the native container.
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        view.requestFocus()
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+                false
+            }
+        }
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -142,7 +163,7 @@ class WebAppActivity : ComponentActivity() {
             }
         }
 
-        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))\n        webView.requestFocus()
         setContentView(root)
         root.requestApplyInsets()
 
