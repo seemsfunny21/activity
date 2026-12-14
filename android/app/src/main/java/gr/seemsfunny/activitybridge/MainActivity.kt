@@ -99,8 +99,8 @@ class MainActivity : ComponentActivity() {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun panelBackground() = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(20,45,75), Color.rgb(10,27,47))).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.rgb(48,91,135)) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(22),dp(18),dp(28)); setBackgroundColor(Color.rgb(7,17,31)) }
-        root.addView(TextView(this).apply { text = "Παιχνίδια"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
-        root.addView(TextView(this).apply { text = "ΠΟΔΗΛΑΣΙΑ  •  ZELDA  •  ΣΥΓΧΡΟΝΙΣΜΟΣ"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
+        root.addView(TextView(this).apply { text = "Activity"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
+        root.addView(TextView(this).apply { text = "HEALTH CONNECT  •  ΒΗΜΑΤΑ  •  ZELDA  •  ΠΟΔΗΛΑΣΙΑ"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
         fun banner(icon: String, title: String, subtitle: String, colors: IntArray, action: () -> Unit) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
