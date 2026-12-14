@@ -87,10 +87,10 @@ class WebAppActivity : ComponentActivity() {
                     try {
                         val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                         val target = nativeIntent.data
-                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != packageName) return true
+                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != "gr.seemsfunny.activitybridge") return true
                         if (target?.scheme != "seemsfunnyactivity" ||
                             target.host !in setOf("connect", "zelda-connect", "steps")) return true
-                        nativeIntent.setPackage(packageName)
+                        nativeIntent.setPackage("gr.seemsfunny.activitybridge")
                         nativeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         startActivity(nativeIntent)
                     } catch (_: Exception) {
