@@ -42,8 +42,6 @@ class WebAppActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(7, 17, 31)
         window.navigationBarColor = Color.rgb(7, 17, 31)
 
-        // Let Android reserve the system-bar area once. Do not add manual
-        // top/bottom padding to the WebView: that was shrinking the embedded apps.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(7, 17, 31))
@@ -56,7 +54,7 @@ class WebAppActivity : ComponentActivity() {
         }
         root.addView(progress, LinearLayout.LayoutParams(-1, 3))
 
-        webView = WebView(this)
+        webView = WebView(this).apply { setBackgroundColor(Color.rgb(7, 17, 31)) }
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -75,15 +73,39 @@ class WebAppActivity : ComponentActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                if (newProgress >= 100) progress.visibility = View.GONE
+                else if (progress.visibility != View.VISIBLE) progress.visibility = View.VISIBLE
             }
         }
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                progress.visibility = View.GONE
+                super.onPageFinished(view, url)
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: android.webkit.WebResourceError
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) showLoadError(view, startUrl)
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                    showLoadError(view, startUrl)
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.scheme == "intent") {
-                    // Zelda emits Android intent:// links. WebView does not resolve these
-                    // like a browser, so parse the intent and hand it to our native host.
                     try {
                         val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                         val target = nativeIntent.data
@@ -124,16 +146,25 @@ class WebAppActivity : ComponentActivity() {
         setContentView(root)
         root.requestApplyInsets()
 
-        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
-            // The previous page and its navigation history were restored.
-        } else {
-            webView.loadUrl(startUrl)
-        }
+        // Always start at the selected app's canonical URL. Restoring a stale or
+        // interrupted WebView state could otherwise reopen an empty loading page.
+        webView.loadUrl(startUrl)
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        if (::webView.isInitialized) webView.saveState(outState)
-        super.onSaveInstanceState(outState)
+    private fun showLoadError(view: WebView, startUrl: String) {
+        progress.visibility = View.GONE
+        val safeUrl = startUrl.replace("&", "&amp;").replace("'", "&#39;")
+        val html = """
+            <!doctype html><html lang="el"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <body style="margin:0;background:#07111f;color:#e5edf6;font:16px sans-serif;display:grid;min-height:100vh;place-items:center;text-align:center">
+              <main style="padding:28px;max-width:420px">
+                <h2 style="color:#e2bd70">Δεν φορτώθηκε η εφαρμογή</h2>
+                <p>Ελέγξτε τη σύνδεση στο διαδίκτυο και δοκιμάστε ξανά.</p>
+                <a href="$safeUrl" style="display:inline-block;margin-top:12px;padding:13px 22px;border-radius:10px;background:#b58a43;color:#07111f;text-decoration:none;font-weight:bold">Επανάληψη φόρτωσης</a>
+              </main>
+            </body></html>
+        """.trimIndent()
+        view.loadDataWithBaseURL(startUrl, html, "text/html", "UTF-8", null)
     }
 
     @Deprecated("Deprecated in Android API; retained for WebView history navigation")
