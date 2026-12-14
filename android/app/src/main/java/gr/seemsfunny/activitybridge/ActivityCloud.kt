@@ -67,7 +67,7 @@ object ActivityCloud {
     fun hasZeldaDeviceToken(context: Context): Boolean = !readZeldaDeviceToken(context).isNullOrBlank()
     fun exchangeZeldaDevicePairCode(context: Context, code: String): String {
         require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος." }
-        val result = request("activity-sync", JSONObject().put("action", "exchangeZeldaDevicePairCode").put("pairCode", code))
+        val result = request("zelda-account", JSONObject().put("action", "exchangeZeldaDevicePairCode").put("pairCode", code))
         val token = result.optString("zeldaDeviceToken")
         require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Η σύνδεση Zelda δεν επέστρεψε έγκυρο κλειδί." }
         saveZeldaDeviceToken(context, token)
@@ -78,7 +78,7 @@ object ActivityCloud {
         val daily = HealthReader.dailySteps(client, days)
         val totalWatchSteps = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
         if (daily.length() == 0 || totalWatchSteps <= 0L) throw IllegalStateException("Δεν βρέθηκαν βήματα στο Health Connect. Συγχρόνισε τις πηγές σου και δοκίμασε ξανά.")
-        return request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token).optInt("saved")
+        return request("zelda-account", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token).optInt("saved")
     }
 
     fun clearToken(context: Context) {
@@ -91,9 +91,6 @@ object ActivityCloud {
         val token = readToken(context)
         try {
             if (token != null) {
-                runCatching {
-                    request("activity-sync", JSONObject().put("action", "revokeZelda"), token)
-                }
                 request("member-accounts", JSONObject()
                     .put("action", "logout").put("memberToken", token))
             }
@@ -186,7 +183,7 @@ object ActivityCloud {
                 val response = if (destination == "member-accounts") {
                     request("activity-sync", JSONObject().put("action", "sync").put("days", daily), token)
                 } else {
-                    request("activity-sync", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token)
+                    request("zelda-account", JSONObject().put("action", "zeldaDeviceSync").put("days", daily), token)
                 }
                 successful++
                 totalSaved += response.optInt("saved")
