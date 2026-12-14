@@ -119,7 +119,19 @@ object HealthReader {
                 if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) read<RestingHeartRateRecord>(hc, filter) { add(it,"resting_heart_rate",it.time,it.time,it.beatsPerMinute.toDouble()) }
                 if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) read<OxygenSaturationRecord>(hc, filter) { add(it,"spo2",it.time,it.time,it.percentage.value) }
                 if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) read<SleepSessionRecord>(hc, filter) { add(it,"sleep",it.startTime,it.endTime,Duration.between(it.startTime,it.endTime).toMillis()/60000.0) }
-                if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) read<ActiveCaloriesBurnedRecord>(hc, filter) { add(it,"active_calories",it.startTime,it.endTime,it.energy.inKilocalories) }
+                if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) {
+                    // Some Health Connect sources can return malformed zero-duration calorie records.
+                    // Do not let one bad calorie record abort the entire Activity sync.
+                    try {
+                        read<ActiveCaloriesBurnedRecord>(hc, filter) {
+                            if (it.startTime.isBefore(it.endTime)) {
+                                add(it, "active_calories", it.startTime, it.endTime, it.energy.inKilocalories)
+                            }
+                        }
+                    } catch (_: IllegalArgumentException) {
+                        // Calories are optional; steps, heart rate, sleep and cycling data still sync.
+                    }
+                }
 
                 // Import only explicitly classified biking sessions. Walking/running records are never
                 // converted to cycling. No GPS route is requested or read.
