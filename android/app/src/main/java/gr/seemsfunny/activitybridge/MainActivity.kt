@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var client: HealthConnectClient? = null
     private var pending: String? = null
     private var pendingCloudSync = false
+    private var pendingRequestedSyncTarget: String? = null
     private var permissionCheckInProgress = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
@@ -59,6 +60,11 @@ class MainActivity : ComponentActivity() {
     private val requestCloudSteps = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (stepsPermission in granted) {
             when {
+                pendingRequestedSyncTarget != null -> {
+                    val target = pendingRequestedSyncTarget!!
+                    pendingRequestedSyncTarget = null
+                    syncRequestedTarget(target)
+                }
                 pendingCloudSync -> {
                     pendingCloudSync = false
                     syncVoltesSteps()
@@ -67,6 +73,7 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             pendingCloudSync = false
+            pendingRequestedSyncTarget = null
             status.text = "Δεν δόθηκε άδεια ανάγνωσης βημάτων. Ο συγχρονισμός δεν ξεκίνησε."
         }
         refreshPermissionStatus(false)
@@ -258,7 +265,7 @@ class MainActivity : ComponentActivity() {
             client = HealthConnectClient.getOrCreate(this)
             updateConnectedAppsStatus()
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
-        handleConnectIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     private fun openWebApp(app: String) {
@@ -302,7 +309,23 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleConnectIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (uri.scheme != "seemsfunnyactivity") return
+        if (uri.host == "steps") {
+            val target = uri.getQueryParameter("module")?.lowercase()
+            incoming.data = null
+            if (target == "zelda" || target == "voltes") {
+                syncRequestedTarget(target)
+            } else {
+                status.text = "Το αίτημα συγχρονισμού δεν αναγνωρίζει την εφαρμογή προορισμού."
+            }
+            return
+        }
+        handleConnectIntent(incoming)
     }
 
     private fun handleConnectIntent(incoming: Intent?) {
@@ -344,6 +367,46 @@ class MainActivity : ComponentActivity() {
         }
         status.text = "Άνοιξε την εφαρμογή που θέλεις να συνδέσεις και ενεργοποίησε από τις ρυθμίσεις της τη σύνδεση με το Activity."
     }
+    private fun syncRequestedTarget(target: String) {
+        val hc = client
+        if (hc == null) {
+            status.text = "Το Health Connect δεν είναι διαθέσιμο."
+            return
+        }
+        val linked = if (target == "zelda") ActivityCloud.hasZeldaDeviceToken(this) else ActivityCloud.hasToken(this)
+        if (!linked) {
+            status.text = if (target == "zelda") {
+                "Δεν έχει συνδεθεί ακόμη ο λογαριασμός Zelda με το Activity. Άνοιξε τις ρυθμίσεις λογαριασμού Zelda και επίλεξε «Σύνδεση Activity APK»."
+            } else {
+                "Δεν έχει συνδεθεί ακόμη ο λογαριασμός Ποδηλασίας με το Activity. Άνοιξε τις ρυθμίσεις προφίλ της Ποδηλασίας και επίλεξε «Σύνδεση Activity»."
+            }
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                if (stepsPermission !in granted) {
+                    pendingRequestedSyncTarget = target
+                    status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων. Άνοιγμα δικαιωμάτων Health Connect..."
+                    requestCloudSteps.launch(setOf(stepsPermission))
+                    return@launch
+                }
+                status.text = if (target == "zelda") "Ανάγνωση βημάτων και συγχρονισμός Zelda..." else "Ανάγνωση βημάτων και συγχρονισμός Ποδηλασίας..."
+                val saved = withContext(Dispatchers.IO) {
+                    if (target == "zelda") {
+                        ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)
+                    } else {
+                        ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                    }
+                }
+                BackgroundSync.schedule(this@MainActivity)
+                status.text = "✓ Ο συγχρονισμός " + (if (target == "zelda") "Zelda" else "Ποδηλασίας") + " ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα βημάτων."
+            } catch (e: Exception) {
+                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων."
+            }
+        }
+    }
+
     private fun syncVoltesSteps() {
         val hc = client
         if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
