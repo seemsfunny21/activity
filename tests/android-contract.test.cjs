@@ -35,6 +35,6 @@ check('release build explicitly non-debuggable', gradle.includes('isDebuggable =
 check('webview mixed content blocked', dashboard.includes('MIXED_CONTENT_NEVER_ALLOW'));
 check('webview third-party cookies blocked', dashboard.includes('setAcceptThirdPartyCookies(web,false)'));
 check('Zelda device credential exposed through origin-scoped WebMessageListener', webApp.includes('addWebMessageListener') && webApp.includes('isMainFrame') && webApp.includes('sourceOrigin.host == "seemsfunny21.github.io"'));
-check('native WebView accepts only the selected app path', webApp.includes('uri.path.startsWith(trustedPath)'));
+check('native WebView accepts only the selected app path', webApp.includes('uri.path?.startsWith(trustedPath) == true'));
 check('native bridge exposes only the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
 console.log(passed + ' android contract tests passed');
