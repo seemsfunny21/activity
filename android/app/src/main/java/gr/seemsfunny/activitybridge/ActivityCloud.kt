@@ -65,6 +65,7 @@ object ActivityCloud {
         }
     }
     fun hasZeldaDeviceToken(context: Context): Boolean = !readZeldaDeviceToken(context).isNullOrBlank()
+    fun getZeldaDeviceTokenForWeb(context: Context): String = readZeldaDeviceToken(context).orEmpty()
     fun exchangeZeldaDevicePairCode(context: Context, code: String): String {
         require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος." }
         val result = request("zelda-account", JSONObject().put("action", "exchangeZeldaDevicePairCode").put("pairCode", code))
