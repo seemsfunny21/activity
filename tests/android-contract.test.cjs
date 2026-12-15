@@ -16,6 +16,8 @@ const main = read('android/app/src/main/java/gr/seemsfunny/activitybridge/MainAc
 const dashboard = read('android/app/src/main/java/gr/seemsfunny/activitybridge/DashboardActivity.kt');
 const manifest = read('android/app/src/main/AndroidManifest.xml');
 const gradle = read('android/app/build.gradle.kts');
+const webApp = read('android/app/src/main/java/gr/seemsfunny/activitybridge/WebAppActivity.kt');
+const cloud = read('android/app/src/main/java/gr/seemsfunny/activitybridge/ActivityCloud.kt');
 
 check('worker is not a no-op', !healthSync.includes('background uploads are disabled'));
 check('worker runs the manual-sync payload', healthSync.includes('HealthReader.dailySteps(hc, 7)') && healthSync.includes('syncConnectedDestinations(context, daily)'));
@@ -32,4 +34,7 @@ check('clearing history cancels background sync', main.includes('BackgroundSync.
 check('release build explicitly non-debuggable', gradle.includes('isDebuggable = false'));
 check('webview mixed content blocked', dashboard.includes('MIXED_CONTENT_NEVER_ALLOW'));
 check('webview third-party cookies blocked', dashboard.includes('setAcceptThirdPartyCookies(web,false)'));
+check('Zelda device credential exposed through origin-scoped WebMessageListener', webApp.includes('addWebMessageListener') && webApp.includes('isMainFrame') && webApp.includes('sourceOrigin.host == "seemsfunny21.github.io"'));
+check('native WebView accepts only the selected app path', webApp.includes('uri.path.startsWith(trustedPath)'));
+check('native bridge exposes only the encrypted Zelda device token', cloud.includes('getZeldaDeviceTokenForWeb(context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
 console.log(passed + ' android contract tests passed');
