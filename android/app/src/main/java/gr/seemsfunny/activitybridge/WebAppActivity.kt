@@ -175,7 +175,7 @@ class WebAppActivity : ComponentActivity() {
                 }
                 val trustedPath = if (app == APP_ZELDA) "/zeldatraveler/" else "/voltes/"
                 if (uri.scheme == "https" && uri.host == "seemsfunny21.github.io" &&
-                    uri.path.startsWith(trustedPath)) return false
+                    uri.path?.startsWith(trustedPath) == true) return false
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
