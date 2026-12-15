@@ -52,7 +52,9 @@ class WebAppActivity : ComponentActivity() {
             progress = 0
             visibility = View.VISIBLE
         }
-        progress.isClickable = false\n        progress.isFocusable = false\n        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
+        progress.isClickable = false
+        progress.isFocusable = false
+        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(7, 17, 31))
@@ -163,7 +165,8 @@ class WebAppActivity : ComponentActivity() {
             }
         }
 
-        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))\n        webView.requestFocus()
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        webView.requestFocus()
         setContentView(root)
         root.requestApplyInsets()
 
