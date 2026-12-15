@@ -162,7 +162,9 @@ class WebAppActivity : ComponentActivity() {
                     }
                     return true
                 }
-                if (uri.scheme == "https" && uri.host == "seemsfunny21.github.io") return false
+                val trustedPath = if (app == APP_ZELDA) "/zeldatraveler/" else "/voltes/"
+                if (uri.scheme == "https" && uri.host == "seemsfunny21.github.io" &&
+                    uri.path.startsWith(trustedPath)) return false
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
