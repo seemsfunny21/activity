@@ -1,10 +1,12 @@
 package gr.seemsfunny.activitybridge
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -77,6 +79,11 @@ class WebAppActivity : ComponentActivity() {
                 }
                 false
             }
+        }
+        if (app == APP_ZELDA) {
+            // Expose only the paired Zelda device credential, never the member password
+            // or PIN. The interface is kept inside the trusted app origin below.
+            webView.addJavascriptInterface(ZeldaNativeBridge(this), "ZeldaNative")
         }
         webView.settings.apply {
             javaScriptEnabled = true
@@ -155,7 +162,15 @@ class WebAppActivity : ComponentActivity() {
                     }
                     return true
                 }
-                if (uri.scheme == "https" || uri.scheme == "http") return false
+                if (uri.scheme == "https" && uri.host == "seemsfunny21.github.io") return false
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -173,6 +188,11 @@ class WebAppActivity : ComponentActivity() {
         // Always start at the selected app's canonical URL. Restoring a stale or
         // interrupted WebView state could otherwise reopen an empty loading page.
         webView.loadUrl(startUrl)
+    }
+
+    private class ZeldaNativeBridge(private val context: Context) {
+        @JavascriptInterface
+        fun getDeviceToken(): String = ActivityCloud.getZeldaDeviceTokenForWeb(context)
     }
 
     private fun showLoadError(view: WebView, startUrl: String) {
