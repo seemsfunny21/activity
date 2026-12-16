@@ -21,6 +21,7 @@ object ActivityCloud {
     private const val PREFS = "activity-cloud-secure"
     private const val TOKEN = "member-token"
     private const val ZELDA_DEVICE_TOKEN = "zelda-device-token"
+    private const val ZELDA_PLAYER_TOKEN = "zelda-player-session-token"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -66,6 +67,44 @@ object ActivityCloud {
     }
     fun hasZeldaDeviceToken(context: Context): Boolean = !readZeldaDeviceToken(context).isNullOrBlank()
     fun getZeldaDeviceTokenForWeb(context: Context): String = readZeldaDeviceToken(context).orEmpty()
+
+    // The player session and the paired-device credential are different
+    // capabilities. Keep them in separate encrypted preference entries.
+    fun saveZeldaPlayerTokenFromWeb(context: Context, token: String) {
+        require(token.matches(Regex("^[0-9a-f]{64}$"))) { "Μη έγκυρο token παίκτη Zelda." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(ZELDA_PLAYER_TOKEN, packed).commit())
+    }
+
+    fun getZeldaPlayerTokenForWeb(context: Context): String {
+        val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(ZELDA_PLAYER_TOKEN, null) ?: return ""
+        return try {
+            val parts = packed.split(":", limit = 2)
+            require(parts.size == 2)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(),
+                GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
+                .takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }.orEmpty()
+        } catch (_: Exception) {
+            // Preserve unrelated device and Voltes credentials; remove only
+            // the corrupt player-session entry.
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(ZELDA_PLAYER_TOKEN).commit()
+            ""
+        }
+    }
+
+    fun clearZeldaPlayerTokenFromWeb(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(ZELDA_PLAYER_TOKEN).commit()
+    }
     fun exchangeZeldaDevicePairCode(context: Context, code: String): String {
         require(code.matches(Regex("^[0-9a-f]{64}$"))) { "Ο κωδικός σύνδεσης Zelda δεν είναι έγκυρος." }
         val result = request("zelda-account", JSONObject().put("action", "exchangeZeldaDevicePairCode").put("pairCode", code))
