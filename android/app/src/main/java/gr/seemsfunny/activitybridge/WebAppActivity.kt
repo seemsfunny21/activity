@@ -89,18 +89,19 @@ class WebAppActivity : ComponentActivity() {
                 setOf("https://seemsfunny21.github.io")
             ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
                 if (isMainFrame && sourceOrigin.host == "seemsfunny21.github.io") {
+                    val messageData = message.data.orEmpty()
                     when {
-                        message.data == "getDeviceToken" ->
+                        messageData == "getDeviceToken" ->
                             replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
-                        message.data == "getSessionTokens" ->
+                        messageData == "getSessionTokens" ->
                             replyProxy.postMessage(
                                 org.json.JSONObject()
                                     .put("deviceToken", ActivityCloud.getZeldaDeviceTokenForWeb(this))
                                     .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
                                     .toString()
                             )
-                        message.data.startsWith("savePlayerToken:") -> {
-                            val token = message.data.substringAfter("savePlayerToken:")
+                        messageData.startsWith("savePlayerToken:") -> {
+                            val token = messageData.substringAfter("savePlayerToken:")
                             try {
                                 ActivityCloud.saveZeldaPlayerTokenFromWeb(this, token)
                                 replyProxy.postMessage("playerTokenSaved")
@@ -108,7 +109,7 @@ class WebAppActivity : ComponentActivity() {
                                 replyProxy.postMessage("playerTokenSaveFailed")
                             }
                         }
-                        message.data == "clearPlayerToken" -> {
+                        messageData == "clearPlayerToken" -> {
                             ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
                             replyProxy.postMessage("playerTokenCleared")
                         }
