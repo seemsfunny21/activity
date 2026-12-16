@@ -88,11 +88,32 @@ class WebAppActivity : ComponentActivity() {
                 "ZeldaNative",
                 setOf("https://seemsfunny21.github.io")
             ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
-                if (isMainFrame &&
-                    sourceOrigin.host == "seemsfunny21.github.io" &&
-                    message.data == "getDeviceToken"
-                ) {
-                    replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
+                if (isMainFrame && sourceOrigin.host == "seemsfunny21.github.io") {
+                    val messageData = message.data.orEmpty()
+                    when {
+                        messageData == "getDeviceToken" ->
+                            replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
+                        messageData == "getSessionTokens" ->
+                            replyProxy.postMessage(
+                                org.json.JSONObject()
+                                    .put("deviceToken", ActivityCloud.getZeldaDeviceTokenForWeb(this))
+                                    .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
+                                    .toString()
+                            )
+                        messageData.startsWith("savePlayerToken:") -> {
+                            val token = messageData.substringAfter("savePlayerToken:")
+                            try {
+                                ActivityCloud.saveZeldaPlayerTokenFromWeb(this, token)
+                                replyProxy.postMessage("playerTokenSaved")
+                            } catch (_: Exception) {
+                                replyProxy.postMessage("playerTokenSaveFailed")
+                            }
+                        }
+                        messageData == "clearPlayerToken" -> {
+                            ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
+                            replyProxy.postMessage("playerTokenCleared")
+                        }
+                    }
                 }
             }
         }

@@ -36,5 +36,7 @@ check('webview mixed content blocked', dashboard.includes('MIXED_CONTENT_NEVER_A
 check('webview third-party cookies blocked', dashboard.includes('setAcceptThirdPartyCookies(web,false)'));
 check('Zelda device credential exposed through origin-scoped WebMessageListener', webApp.includes('addWebMessageListener') && webApp.includes('isMainFrame') && webApp.includes('sourceOrigin.host == "seemsfunny21.github.io"'));
 check('native WebView accepts only the selected app path', webApp.includes('uri.path?.startsWith(trustedPath) == true'));
-check('native bridge exposes only the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
+check('native bridge exposes the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
+check('remembered Zelda player session is encrypted separately from the device token', cloud.includes('ZELDA_PLAYER_TOKEN = "zelda-player-session-token"') && cloud.includes('saveZeldaPlayerTokenFromWeb') && cloud.includes('getZeldaPlayerTokenForWeb') && cloud.includes('clearZeldaPlayerTokenFromWeb'));
+check('origin-scoped WebView bridge supports player-token restore/save/clear', webApp.includes('messageData == "getSessionTokens"') && webApp.includes('savePlayerToken:') && webApp.includes('clearPlayerToken') && webApp.includes('isMainFrame'));
 console.log(passed + ' android contract tests passed');
