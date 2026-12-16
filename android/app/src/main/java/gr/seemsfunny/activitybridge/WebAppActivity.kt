@@ -88,29 +88,30 @@ class WebAppActivity : ComponentActivity() {
                 "ZeldaNative",
                 setOf("https://seemsfunny21.github.io")
             ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
-                if (!isMainFrame || sourceOrigin.host != "seemsfunny21.github.io") return@addWebMessageListener
-                when {
-                    message.data == "getDeviceToken" ->
-                        replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
-                    message.data == "getSessionTokens" ->
-                        replyProxy.postMessage(
-                            org.json.JSONObject()
-                                .put("deviceToken", ActivityCloud.getZeldaDeviceTokenForWeb(this))
-                                .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
-                                .toString()
-                        )
-                    message.data.startsWith("savePlayerToken:") -> {
-                        val token = message.data.substringAfter("savePlayerToken:")
-                        try {
-                            ActivityCloud.saveZeldaPlayerTokenFromWeb(this, token)
-                            replyProxy.postMessage("playerTokenSaved")
-                        } catch (_: Exception) {
-                            replyProxy.postMessage("playerTokenSaveFailed")
+                if (isMainFrame && sourceOrigin.host == "seemsfunny21.github.io") {
+                    when {
+                        message.data == "getDeviceToken" ->
+                            replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
+                        message.data == "getSessionTokens" ->
+                            replyProxy.postMessage(
+                                org.json.JSONObject()
+                                    .put("deviceToken", ActivityCloud.getZeldaDeviceTokenForWeb(this))
+                                    .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
+                                    .toString()
+                            )
+                        message.data.startsWith("savePlayerToken:") -> {
+                            val token = message.data.substringAfter("savePlayerToken:")
+                            try {
+                                ActivityCloud.saveZeldaPlayerTokenFromWeb(this, token)
+                                replyProxy.postMessage("playerTokenSaved")
+                            } catch (_: Exception) {
+                                replyProxy.postMessage("playerTokenSaveFailed")
+                            }
                         }
-                    }
-                    message.data == "clearPlayerToken" -> {
-                        ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
-                        replyProxy.postMessage("playerTokenCleared")
+                        message.data == "clearPlayerToken" -> {
+                            ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
+                            replyProxy.postMessage("playerTokenCleared")
+                        }
                     }
                 }
             }
