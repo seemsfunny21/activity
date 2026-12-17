@@ -328,7 +328,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
         try {
             val hc = HealthConnectClient.getOrCreate(context)
             val granted = hc.permissionController.getGrantedPermissions()
-            if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) return Result.success()
+            if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) return@run Result.success()
             val generation = PrivateStore.generation(context)
             val daily = HealthReader.dailySteps(hc, 7)
             val incoming = HealthReader.collect(hc, 7, daily)
