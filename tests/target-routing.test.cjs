@@ -15,6 +15,7 @@ const checks = [
     const route = main.slice(start, end);
     return start >= 0 && end > start &&
       route.indexOf('if (openApp) openWebApp(target)') >= 0 &&
+      route.indexOf('if (openApp) openWebApp(target)') < route.indexOf('if (cloudSyncBusy)') &&
       route.indexOf('if (openApp) openWebApp(target)') < route.indexOf('val hc = client') &&
       route.indexOf('if (openApp) openWebApp(target)') < route.indexOf('lifecycleScope.launch');
   })()],
