@@ -74,6 +74,6 @@ The Android debug APK is built at `android/app/build/outputs/apk/debug/app-debug
 - Verify immediate sync, Health Connect deduplication against the watch and phone, local history retention, and encrypted backup/restore on real devices.
 - Watch-specific metric coverage is unknown until tested with the actual watch and its companion app.
 
-The published APK is currently debug-signed for direct testing and installation. For Google Play distribution, configure a private release-signing key and a production release build.
+Signing continuity is required for safe in-place updates. Do not generate a replacement key or uninstall the installed app to work around a signing failure. Verify the signing certificate matches the installed app before installing an update. See [Android APK signing notes](ANDROID_SIGNING_NOTES.md).
 
 This is a personal activity viewer, not a medical device.
