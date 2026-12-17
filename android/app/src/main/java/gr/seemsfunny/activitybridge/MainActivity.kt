@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
                 pendingRequestedSyncTarget != null -> {
                     val target = pendingRequestedSyncTarget!!
                     pendingRequestedSyncTarget = null
-                    syncRequestedTarget(target)
+                    syncRequestedTarget(target, openApp = false)
                 }
                 pendingCloudSync -> {
                     pendingCloudSync = false
@@ -371,14 +371,14 @@ class MainActivity : ComponentActivity() {
         }
         status.text = "Άνοιξε την εφαρμογή που θέλεις να συνδέσεις και ενεργοποίησε από τις ρυθμίσεις της τη σύνδεση με το Activity."
     }
-    private fun syncRequestedTarget(target: String) {
+    private fun syncRequestedTarget(target: String, openApp: Boolean = true) {
         // Navigation must not depend on Health Connect, account pairing, or cloud
         // sync succeeding. Open the requested web app first; sync runs independently.
         if (cloudSyncBusy) {
             status.text = "Ο συγχρονισμός εκτελείται ήδη. Περίμενε να ολοκληρωθεί."
             return
         }
-        openWebApp(target)
+        if (openApp) openWebApp(target)
         val hc = client
         if (hc == null) {
             status.text = "Το Health Connect δεν είναι διαθέσιμο."
