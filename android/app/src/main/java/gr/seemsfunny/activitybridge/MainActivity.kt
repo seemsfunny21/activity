@@ -374,11 +374,11 @@ class MainActivity : ComponentActivity() {
     private fun syncRequestedTarget(target: String, openApp: Boolean = true) {
         // Navigation must not depend on Health Connect, account pairing, or cloud
         // sync succeeding. Open the requested web app first; sync runs independently.
+        if (openApp) openWebApp(target)
         if (cloudSyncBusy) {
             status.text = "Ο συγχρονισμός εκτελείται ήδη. Περίμενε να ολοκληρωθεί."
             return
         }
-        if (openApp) openWebApp(target)
         val hc = client
         if (hc == null) {
             status.text = "Το Health Connect δεν είναι διαθέσιμο."
