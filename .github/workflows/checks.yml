@@ -33,14 +33,22 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ACTIVITY_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+          missing=()
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || missing+=("ANDROID_KEYSTORE_BASE64 (or ACTIVITY_KEYSTORE_BASE64)")
+          [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || missing+=("ANDROID_KEYSTORE_PASSWORD (or ACTIVITY_KEYSTORE_PASSWORD)")
+          [ -n "$ANDROID_KEY_ALIAS" ] || missing+=("ANDROID_KEY_ALIAS (or ACTIVITY_KEY_ALIAS)")
+          [ -n "$ANDROID_KEY_PASSWORD" ] || missing+=("ANDROID_KEY_PASSWORD (or ACTIVITY_KEY_PASSWORD)")
+          if [ "${#missing[@]}" -gt 0 ]; then
             echo "stable_signing_available=false" >> "$GITHUB_OUTPUT"
-            echo "Stable signing key is not configured. Building a debug-signed APK for CI only; publishing is disabled."
+            echo "Signing secrets unavailable to seemsfunny21/activity: ${missing[*]}"
+            echo "GitHub Actions secrets are repository-scoped. Configure the existing key in this repository, or select the Environment that contains it."
+            echo "Building a debug-signed APK for CI only; publishing is disabled."
             exit 0
           fi
           KEYSTORE="$RUNNER_TEMP/activity-signing.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "ACTIVITY_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
           echo "ACTIVITY_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ACTIVITY_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
