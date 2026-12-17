@@ -19,6 +19,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -33,6 +35,14 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+// Serialize manual and periodic Health Connect reads/uploads. WorkManager and
+// Activity share the app process, so a single coroutine mutex prevents duplicate
+// requests from racing and repeatedly writing the same daily aggregates.
+object HealthSyncCoordinator {
+    private val mutex = Mutex()
+    suspend fun <T> run(block: suspend () -> T): T = mutex.withLock { block() }
+}
 
 object HealthReader {
     val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
@@ -310,12 +320,12 @@ object BackgroundSync {
 }
 
 class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = HealthSyncCoordinator.run {
         val context = applicationContext
-        if (!PrivateStore.enabled(context)) return Result.success()
-        if (ActivityCloud.connectedDestinationCount(context) == 0) return Result.success()
-        if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return Result.success()
-        return try {
+        if (!PrivateStore.enabled(context)) return@run Result.success()
+        if (ActivityCloud.connectedDestinationCount(context) == 0) return@run Result.success()
+        if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return@run Result.success()
+        try {
             val hc = HealthConnectClient.getOrCreate(context)
             val granted = hc.permissionController.getGrantedPermissions()
             if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) return Result.success()
