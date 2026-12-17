@@ -60,16 +60,18 @@ class WebAppActivity : ComponentActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(7, 17, 31))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = View.OVER_SCROLL_NEVER
             isEnabled = true
             isClickable = true
-            isLongClickable = true
+            isLongClickable = false
             isFocusable = true
             isFocusableInTouchMode = true
             // Keep the WebView as the touch target inside the native container.
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        view.requestFocus()
+                        if (!view.isFocused) view.requestFocus()
                         view.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     android.view.MotionEvent.ACTION_UP,
@@ -125,6 +127,15 @@ class WebAppActivity : ComponentActivity() {
             allowContentAccess = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            // Games handle their own layout; browser zoom gestures can delay or
+            // swallow taps, especially on rotated battle cards.
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            // Logo and boss videos must start without an extra native tap.
+            mediaPlaybackRequiresUserGesture = false
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
@@ -163,6 +174,17 @@ class WebAppActivity : ComponentActivity() {
                 if (request.isForMainFrame && errorResponse.statusCode >= 400) {
                     showLoadError(view, startUrl)
                 }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: android.webkit.RenderProcessGoneDetail
+            ): Boolean {
+                // Recover a crashed renderer by reloading the canonical app
+                // instead of leaving a frozen, untappable page.
+                progress.visibility = View.VISIBLE
+                view.loadUrl(startUrl)
+                return true
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -222,6 +244,19 @@ class WebAppActivity : ComponentActivity() {
         // Always start at the selected app's canonical URL. Restoring a stale or
         // interrupted WebView state could otherwise reopen an empty loading page.
         webView.loadUrl(startUrl)
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized) webView.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.requestFocus()
+        }
     }
 
     private fun showLoadError(view: WebView, startUrl: String) {

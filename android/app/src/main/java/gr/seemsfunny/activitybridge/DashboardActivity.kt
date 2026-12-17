@@ -23,6 +23,8 @@ class DashboardActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         val loader=WebViewAssetLoader.Builder().addPathHandler("/assets/",WebViewAssetLoader.AssetsPathHandler(this)).build()
         web=WebView(this)
+        web.isLongClickable=false
+        web.overScrollMode=android.view.View.OVER_SCROLL_NEVER
         web.settings.javaScriptEnabled=true
         web.settings.allowFileAccess=false
         web.settings.allowContentAccess=false
@@ -30,6 +32,12 @@ class DashboardActivity:ComponentActivity(){
         web.settings.setSupportMultipleWindows(false)
         web.settings.javaScriptCanOpenWindowsAutomatically=false
         web.settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        web.settings.setSupportZoom(false)
+        web.settings.builtInZoomControls=false
+        web.settings.displayZoomControls=false
+        web.settings.useWideViewPort=true
+        web.settings.loadWithOverviewMode=false
+        web.settings.mediaPlaybackRequiresUserGesture=false
         CookieManager.getInstance().setAcceptCookie(false)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient(){
@@ -53,5 +61,7 @@ class DashboardActivity:ComponentActivity(){
         web.loadUrl(url)
     }
     private fun blocked()=WebResourceResponse("text/plain","UTF-8",403,"Blocked",emptyMap(),ByteArrayInputStream(ByteArray(0)))
-    override fun onDestroy(){web.destroy();super.onDestroy()}
+    override fun onPause(){web.onPause();super.onPause()}
+    override fun onResume(){super.onResume();web.onResume();web.requestFocus()}
+    override fun onDestroy(){web.stopLoading();web.destroy();super.onDestroy()}
 }
