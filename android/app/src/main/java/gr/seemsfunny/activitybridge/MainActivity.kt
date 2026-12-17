@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     private var pendingCloudSync = false
     private var pendingRequestedSyncTarget: String? = null
     private var permissionCheckInProgress = false
+    // Prevent rapid taps from starting overlapping foreground sync jobs.
+    private var cloudSyncBusy = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
     private val permissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
     private val requestPermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
@@ -372,6 +374,10 @@ class MainActivity : ComponentActivity() {
     private fun syncRequestedTarget(target: String) {
         // Navigation must not depend on Health Connect, account pairing, or cloud
         // sync succeeding. Open the requested web app first; sync runs independently.
+        if (cloudSyncBusy) {
+            status.text = "Ο συγχρονισμός εκτελείται ήδη. Περίμενε να ολοκληρωθεί."
+            return
+        }
         openWebApp(target)
         val hc = client
         if (hc == null) {
@@ -387,27 +393,33 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        cloudSyncBusy = true
         lifecycleScope.launch {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
+                    cloudSyncBusy = false
                     pendingRequestedSyncTarget = target
                     status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων. Άνοιγμα δικαιωμάτων Health Connect..."
                     requestCloudSteps.launch(setOf(stepsPermission))
                     return@launch
                 }
                 status.text = if (target == "zelda") "Ανάγνωση βημάτων και συγχρονισμός Zelda..." else "Ανάγνωση βημάτων και συγχρονισμός Ποδηλασίας..."
-                val saved = withContext(Dispatchers.IO) {
-                    if (target == "zelda") {
-                        ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)
-                    } else {
-                        ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                val saved = HealthSyncCoordinator.run {
+                    withContext(Dispatchers.IO) {
+                        if (target == "zelda") {
+                            ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)
+                        } else {
+                            ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)
+                        }
                     }
                 }
                 BackgroundSync.schedule(this@MainActivity)
                 status.text = "✓ Ο συγχρονισμός " + (if (target == "zelda") "Zelda" else "Ποδηλασίας") + " ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα βημάτων."
             } catch (e: Exception) {
                 status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων. Η εφαρμογή άνοιξε κανονικά."
+            } finally {
+                cloudSyncBusy = false
             }
         }
     }
@@ -415,35 +427,43 @@ class MainActivity : ComponentActivity() {
     private fun syncVoltesSteps() {
         val hc = client
         if (hc == null) { status.text = "Το Health Connect δεν είναι διαθέσιμο."; return }
+        if (cloudSyncBusy) {
+            status.text = "Ο συγχρονισμός εκτελείται ήδη. Περίμενε να ολοκληρωθεί."
+            return
+        }
         if (ActivityCloud.connectedDestinationCount(this) == 0) {
             updateConnectedAppsStatus()
             return
         }
+        cloudSyncBusy = true
         lifecycleScope.launch {
             try {
                 val granted = hc.permissionController.getGrantedPermissions()
                 if (stepsPermission !in granted) {
+                    cloudSyncBusy = false
                     pendingCloudSync = true
                     status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων. Άνοιγμα δικαιωμάτων Health Connect..."
                     requestCloudSteps.launch(setOf(stepsPermission))
                     return@launch
                 }
                 status.text = "Εντοπισμός συνδεδεμένων εφαρμογών και ανάγνωση βημάτων..."
-                val result = withContext(Dispatchers.IO) {
-                    val daily = HealthReader.dailySteps(hc, 7)
-                    val incoming = HealthReader.collect(hc, 7, daily)
-                    val local = PrivateStore.merge(
-                        this@MainActivity,
-                        incoming,
-                        PrivateStore.generation(this@MainActivity)
-                    )
-                    val cloud = ActivityCloud.syncConnectedDestinations(this@MainActivity, daily)
-                    JSONObject()
-                        .put("connected", cloud.optInt("connected"))
-                        .put("successful", cloud.optInt("successful"))
-                        .put("saved", cloud.optInt("saved"))
-                        .put("localRecords", local.getJSONArray("records").length())
-                        .put("newRecords", incoming.length())
+                val result = HealthSyncCoordinator.run {
+                    withContext(Dispatchers.IO) {
+                        val daily = HealthReader.dailySteps(hc, 7)
+                        val incoming = HealthReader.collect(hc, 7, daily)
+                        val local = PrivateStore.merge(
+                            this@MainActivity,
+                            incoming,
+                            PrivateStore.generation(this@MainActivity)
+                        )
+                        val cloud = ActivityCloud.syncConnectedDestinations(this@MainActivity, daily)
+                        JSONObject()
+                            .put("connected", cloud.optInt("connected"))
+                            .put("successful", cloud.optInt("successful"))
+                            .put("saved", cloud.optInt("saved"))
+                            .put("localRecords", local.getJSONArray("records").length())
+                            .put("newRecords", incoming.length())
+                    }
                 }
                 BackgroundSync.schedule(this@MainActivity)
                 val connected = result.optInt("connected")
@@ -457,9 +477,12 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (e: Exception) {
                 status.text = e.message ?: "Αποτυχία άμεσου συγχρονισμού."
+            } finally {
+                cloudSyncBusy = false
             }
         }
     }
+
     private var busy=false
     private fun sync(days: Long) {
         val hc = client ?: run {
