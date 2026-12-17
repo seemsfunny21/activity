@@ -10,13 +10,13 @@ const checks = [
   ['Zelda and Voltes use separate sync methods', main.includes('ActivityCloud.syncZeldaDailySteps(this@MainActivity, hc, 7)') && main.includes('ActivityCloud.syncDailySteps(this@MainActivity, hc, 7)')],
   ['Pairing immediately syncs the paired destination', main.includes('syncRequestedTarget("zelda")') && main.includes('syncRequestedTarget("voltes")')],
   ['Target navigation opens the selected WebView before optional Health Connect sync', (() => {
-    const start = main.indexOf('private fun syncRequestedTarget(target: String)');
+    const start = main.indexOf('private fun syncRequestedTarget(target: String, openApp: Boolean = true)');
     const end = main.indexOf('private fun syncVoltesSteps()', start);
     const route = main.slice(start, end);
     return start >= 0 && end > start &&
-      route.indexOf('openWebApp(target)') >= 0 &&
-      route.indexOf('openWebApp(target)') < route.indexOf('val hc = client') &&
-      route.indexOf('openWebApp(target)') < route.indexOf('lifecycleScope.launch');
+      route.indexOf('if (openApp) openWebApp(target)') >= 0 &&
+      route.indexOf('if (openApp) openWebApp(target)') < route.indexOf('val hc = client') &&
+      route.indexOf('if (openApp) openWebApp(target)') < route.indexOf('lifecycleScope.launch');
   })()],
   ['Activity manifest receives steps deep links', manifest.includes('android:host="steps"')],
   ['Activity manifest registers the embedded WebView screen', manifest.includes('android:name=".WebAppActivity"')],
