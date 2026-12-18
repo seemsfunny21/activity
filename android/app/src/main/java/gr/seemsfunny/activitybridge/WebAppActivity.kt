@@ -20,6 +20,7 @@ class WebAppActivity : ComponentActivity() {
         const val EXTRA_APP = "gr.seemsfunny.activitybridge.EXTRA_APP"
         const val APP_VOLTES = "voltes"
         const val APP_ZELDA = "zelda"
+        const val EXTRA_TARGET = "gr.seemsfunny.activitybridge.EXTRA_TARGET"
 
         private const val VOLTES_URL = "https://seemsfunny21.github.io/voltes/"
         private const val ZELDA_URL = "https://seemsfunny21.github.io/zeldatraveler/"
@@ -27,11 +28,13 @@ class WebAppActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
+    private var widgetTarget: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val app = intent.getStringExtra(EXTRA_APP)
+        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
         val (title, startUrl) = when (app) {
             APP_VOLTES -> "Ποδηλασία" to VOLTES_URL
             APP_ZELDA -> "Zelda Traveler" to ZELDA_URL
@@ -117,15 +120,20 @@ class WebAppActivity : ComponentActivity() {
                             replyProxy.postMessage("widgetGoalSaved")
                         }
                         messageData.startsWith("saveWidgetState:") -> {
-                            // saveWidgetState:<goal>:<chapter>:<area> (URL-encoded text)
-                            val parts = messageData.removePrefix("saveWidgetState:").split(":", limit = 3)
-                            val goal = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                            fun decode(value: String?) = try {
-                                java.net.URLDecoder.decode(value.orEmpty(), "UTF-8")
-                            } catch (_: Exception) { "" }
-                            ZeldaWidget.saveState(
-                                this, goal, decode(parts.getOrNull(1)), decode(parts.getOrNull(2))
-                            )
+                            val payload = messageData.removePrefix("saveWidgetState:")
+                            if (payload.trimStart().startsWith("{")) {
+                                ZeldaWidget.saveStateJson(this, payload)
+                            } else {
+                                // Legacy saveWidgetState:<goal>:<chapter>:<area>
+                                val parts = payload.split(":", limit = 3)
+                                val goal = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                fun decode(value: String?) = try {
+                                    java.net.URLDecoder.decode(value.orEmpty(), "UTF-8")
+                                } catch (_: Exception) { "" }
+                                ZeldaWidget.saveState(
+                                    this, goal, decode(parts.getOrNull(1)), decode(parts.getOrNull(2))
+                                )
+                            }
                             replyProxy.postMessage("widgetStateSaved")
                         }
                         messageData == "clearPlayerToken" -> {
@@ -171,6 +179,7 @@ class WebAppActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 super.onPageFinished(view, url)
+                openWidgetTarget(view)
             }
 
             override fun onReceivedError(
@@ -261,6 +270,27 @@ class WebAppActivity : ComponentActivity() {
         // Always start at the selected app's canonical URL. Restoring a stale or
         // interrupted WebView state could otherwise reopen an empty loading page.
         webView.loadUrl(startUrl)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
+        if (::webView.isInitialized) openWidgetTarget(webView)
+    }
+
+    // Widget tap destination. Battle falls back to Chronicle/missions tab
+    // buttons already present in the game; no game state is changed here.
+    private fun openWidgetTarget(view: WebView) {
+        val tab = when (widgetTarget) {
+            "map" -> "map"
+            "missions" -> "missions"
+            "chronicle" -> "chronicle"
+            else -> return
+        }
+        val script = "document.querySelector('.nav-btn[data-tab=\"" + tab + "\"]')?.click();"
+        view.postDelayed({ view.evaluateJavascript(script, null) }, 700)
+        view.postDelayed({ view.evaluateJavascript(script, null) }, 2200)
     }
 
     override fun onPause() {

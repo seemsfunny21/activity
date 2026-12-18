@@ -40,17 +40,21 @@
         <activity android:name=".ZeldaWidgetConfigActivity" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>
-        <receiver android:name=".ZeldaWidgetSmallProvider" android:exported="false" android:label="Zelda Traveler μικρό">
+        <receiver android:name=".ZeldaWidgetSmallProvider" android:exported="false" android:label="Zelda Traveler 1x4 βήματα">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_small_info"/>
         </receiver>
-        <receiver android:name=".ZeldaWidgetMediumProvider" android:exported="false" android:label="Zelda Traveler">
+        <receiver android:name=".ZeldaWidgetMediumProvider" android:exported="false" android:label="Zelda Traveler 2x4 μπόνους">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_info"/>
         </receiver>
-        <receiver android:name=".ZeldaWidgetLargeProvider" android:exported="false" android:label="Zelda Traveler μεγάλο">
+        <receiver android:name=".ZeldaWidgetLargeProvider" android:exported="false" android:label="Zelda Traveler 4x4 χάρτης">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_large_info"/>
+        </receiver>
+        <receiver android:name=".ZeldaWidgetBattleProvider" android:exported="false" android:label="Zelda Traveler 4x4 μάχη/Χρονικό">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_battle_info"/>
         </receiver>
         <activity-alias android:name=".ViewPermissionUsageActivity" android:exported="true" android:targetActivity=".PrivacyActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter>
