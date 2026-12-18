@@ -39,7 +39,7 @@ check('native WebView accepts only the selected app path', webApp.includes('uri.
 check('native bridge exposes the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
 check('remembered Zelda player session is encrypted separately from the device token', cloud.includes('ZELDA_PLAYER_TOKEN = "zelda-player-session-token"') && cloud.includes('saveZeldaPlayerTokenFromWeb') && cloud.includes('getZeldaPlayerTokenForWeb') && cloud.includes('clearZeldaPlayerTokenFromWeb'));
 check('origin-scoped WebView bridge supports player-token restore/save/clear', webApp.includes('messageData == "getSessionTokens"') && webApp.includes('savePlayerToken:') && webApp.includes('clearPlayerToken') && webApp.includes('isMainFrame'));
-check('stable release version is 2.1 code 21', gradle.includes('versionCode = 21') && gradle.includes('versionName = "2.1"'));
+check('stable release version is 2.2 code 22', gradle.includes('versionCode = 22') && gradle.includes('versionName = "2.2"'));
 check('WebView zoom gestures cannot swallow game taps', webApp.includes('setSupportZoom(false)') && webApp.includes('builtInZoomControls = false') && dashboard.includes('setSupportZoom(false)'));
 check('logo and boss videos autoplay in WebView', webApp.includes('mediaPlaybackRequiresUserGesture = false'));
 check('WebView touch focus only requested when unfocused', webApp.includes('if (!view.isFocused) view.requestFocus()'));
@@ -64,6 +64,10 @@ check('widget refreshes after background sync', healthSync.includes('ZeldaWidget
 check('Zelda bridge can save real widget goal', webApp.includes('saveWidgetGoal:') && widget.includes('fun saveGoal'));
 check('widget transparent option per widget', widget.includes('transparent_') && widget.includes('ZeldaWidgetConfigActivity') && manifest.includes('APPWIDGET_CONFIGURE'));
 check('widget chapter area bridge', webApp.includes('saveWidgetState:') && widget.includes('KEY_CHAPTER') && widget.includes('KEY_AREA'));
+check('widget clearState removes every player key', widget.includes('fun clearState(context: Context)') && ['KEY_PLAYER','KEY_GOAL','KEY_CHAPTER','KEY_AREA','KEY_BONUS_CLAIMED','KEY_MAP_WORLD','KEY_MAP_X','KEY_MAP_Y','KEY_VISITED','KEY_BATTLE_ACTIVE','KEY_BATTLE_ENEMY','KEY_BATTLE_CHANCE','KEY_BATTLE_TARGET','KEY_CHRONICLE_TITLE','KEY_CHRONICLE_EXCERPT'].every(k => widget.includes(k)) && widget.includes('editor.remove(it)'));
+check('widget clear keeps device steps and transparent option', !widget.split('fun clearState')[1].split('fun isTransparent')[0].includes('KEY_STEPS') && !widget.split('fun clearState')[1].split('fun isTransparent')[0].includes('transparent_'));
+check('bridge clearWidgetState handler replies cleared', webApp.includes('messageData == "clearWidgetState"') && webApp.includes('widgetStateCleared'));
+check('logout clearPlayerToken also clears widget', webApp.split('messageData == "clearPlayerToken"')[1].includes('ZeldaWidget.clearState(this)'));
 const updater = read('android/app/src/main/java/gr/seemsfunny/activitybridge/AppUpdater.kt');
 const filePaths = read('android/app/src/main/res/xml/file_paths.xml');
 check('update check throttled on app open and daily background', updater.includes('CHECK_INTERVAL_MS = 6L') && updater.includes('PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)') && main.includes('AppUpdater.schedule(this)') && main.includes('AppUpdater.check(this@MainActivity)'));

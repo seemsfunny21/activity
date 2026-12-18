@@ -168,6 +168,22 @@ object ZeldaWidget {
         updateAll(context)
     }
 
+    // Logout / account switch: remove every player-specific value so the
+    // home screen never keeps the previous player's goal, map, battle or
+    // Chronicle. Device steps/date/state and the per-widget transparent
+    // option stay, so appearance and battery behaviour are unchanged.
+    fun clearState(context: Context) {
+        val editor = prefs(context).edit()
+        listOf(
+            KEY_PLAYER, KEY_GOAL, KEY_CHAPTER, KEY_AREA, KEY_BONUS_CLAIMED,
+            KEY_MAP_WORLD, KEY_MAP_X, KEY_MAP_Y, KEY_VISITED,
+            KEY_BATTLE_ACTIVE, KEY_BATTLE_ENEMY, KEY_BATTLE_CHANCE,
+            KEY_BATTLE_TARGET, KEY_CHRONICLE_TITLE, KEY_CHRONICLE_EXCERPT
+        ).forEach { editor.remove(it) }
+        editor.apply()
+        updateAll(context)
+    }
+
     fun isTransparent(context: Context, widgetId: Int): Boolean =
         prefs(context).getBoolean("transparent_$widgetId", false)
 
