@@ -136,8 +136,16 @@ class WebAppActivity : ComponentActivity() {
                             }
                             replyProxy.postMessage("widgetStateSaved")
                         }
+                        messageData == "clearWidgetState" -> {
+                            ZeldaWidget.clearState(this)
+                            replyProxy.postMessage("widgetStateCleared")
+                        }
                         messageData == "clearPlayerToken" -> {
                             ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
+                            // Logout must also clear the previous player's
+                            // widget, even if the web side sends no
+                            // separate clearWidgetState message.
+                            ZeldaWidget.clearState(this)
                             replyProxy.postMessage("playerTokenCleared")
                         }
                     }
