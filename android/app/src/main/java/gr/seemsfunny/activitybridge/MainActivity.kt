@@ -286,6 +286,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionStatus(true)
+        ZeldaWidget.updateAll(this)
     }
 
     private fun refreshPermissionStatus(showStatus: Boolean) {

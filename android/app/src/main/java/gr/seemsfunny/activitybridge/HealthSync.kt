@@ -334,6 +334,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters): CoroutineWor
             val incoming = HealthReader.collect(hc, 7, daily)
             PrivateStore.merge(context, incoming, generation, background = true)
             val cloud = ActivityCloud.syncConnectedDestinations(context, daily)
+            ZeldaWidget.updateAll(context)
             if (cloud.optInt("successful") < cloud.optInt("connected") && runAttemptCount < 3) Result.retry()
             else Result.success()
         } catch (e: IOException) {

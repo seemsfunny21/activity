@@ -37,6 +37,21 @@
         <activity android:name=".PrivacyActivity" android:exported="true">
             <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
         </activity>
+        <activity android:name=".ZeldaWidgetConfigActivity" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <receiver android:name=".ZeldaWidgetSmallProvider" android:exported="false" android:label="Zelda Traveler μικρό">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_small_info"/>
+        </receiver>
+        <receiver android:name=".ZeldaWidgetMediumProvider" android:exported="false" android:label="Zelda Traveler">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_info"/>
+        </receiver>
+        <receiver android:name=".ZeldaWidgetLargeProvider" android:exported="false" android:label="Zelda Traveler μεγάλο">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_large_info"/>
+        </receiver>
         <activity-alias android:name=".ViewPermissionUsageActivity" android:exported="true" android:targetActivity=".PrivacyActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter>
         </activity-alias>
