@@ -47,11 +47,13 @@ check('rotation does not recreate Zelda WebView', manifest.includes('smallestScr
 check('WebView renderer crash reloads instead of freezing', webApp.includes('onRenderProcessGone'));
 const widget = read('android/app/src/main/java/gr/seemsfunny/activitybridge/ZeldaWidget.kt');
 const widgetInfo = read('android/app/src/main/res/xml/zelda_widget_info.xml');
-check('widget provider registered in manifest', manifest.includes('.ZeldaWidgetProvider') && manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
+check('widget providers registered in manifest', manifest.includes('.ZeldaWidgetSmallProvider') && manifest.includes('.ZeldaWidgetMediumProvider') && manifest.includes('.ZeldaWidgetLargeProvider'));
 check('widget updates periodically', widgetInfo.includes('updatePeriodMillis="1800000"'));
 check('widget tap opens Zelda', widget.includes('WebAppActivity.APP_ZELDA') && widget.includes('setOnClickPendingIntent'));
 check('widget shows steps goal progress only', widget.includes('βήματα') && widget.includes('Στόχος ημέρας') && !widget.includes('HeartRate') && !widget.includes('Sleep'));
 check('widget clear message without permission', widget.includes('Χρειάζεται άδεια βημάτων'));
 check('widget refreshes after background sync', healthSync.includes('ZeldaWidget.updateAll(context)'));
 check('Zelda bridge can save real widget goal', webApp.includes('saveWidgetGoal:') && widget.includes('fun saveGoal'));
+check('widget transparent option per widget', widget.includes('transparent_') && widget.includes('ZeldaWidgetConfigActivity') && manifest.includes('APPWIDGET_CONFIGURE'));
+check('widget chapter area bridge', webApp.includes('saveWidgetState:') && widget.includes('KEY_CHAPTER') && widget.includes('KEY_AREA'));
 console.log(passed + ' android contract tests passed');
