@@ -111,6 +111,11 @@ class WebAppActivity : ComponentActivity() {
                                 replyProxy.postMessage("playerTokenSaveFailed")
                             }
                         }
+                        messageData.startsWith("saveWidgetGoal:") -> {
+                            val goal = messageData.substringAfter("saveWidgetGoal:").toLongOrNull()
+                            if (goal != null) ZeldaWidget.saveGoal(this, goal)
+                            replyProxy.postMessage("widgetGoalSaved")
+                        }
                         messageData == "clearPlayerToken" -> {
                             ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
                             replyProxy.postMessage("playerTokenCleared")
