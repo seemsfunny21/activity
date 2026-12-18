@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private var pendingCloudSync = false
     private var pendingRequestedSyncTarget: String? = null
     private var permissionCheckInProgress = false
+    private val requestNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status.text = if (granted) "✓ Οι ειδοποιήσεις αναβάθμισης είναι ενεργές." else "Οι ειδοποιήσεις αναβάθμισης δεν ενεργοποιήθηκαν. Ο έλεγχος στο άνοιγμα και από τις ρυθμίσεις συνεχίζει κανονικά."
+    }
     // Prevent rapid taps from starting overlapping foreground sync jobs.
     private var cloudSyncBusy = false
     private val types = setOf(StepsRecord::class, HeartRateRecord::class, RestingHeartRateRecord::class, OxygenSaturationRecord::class, SleepSessionRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class, DistanceRecord::class)
@@ -240,6 +243,13 @@ class MainActivity : ComponentActivity() {
             if (client != null) requestPermissions.launch(permissions + "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")
             else status.text = "Το Health Connect δεν είναι διαθέσιμο."
         }
+        settingButton("Έλεγχος αναβάθμισης Activity") {
+            lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
+        }
+        settingButton("Ειδοποιήσεις αναβάθμισης") {
+            if (android.os.Build.VERSION.SDK_INT >= 33) requestNotificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            else status.text = "✓ Οι ειδοποιήσεις αναβάθμισης είναι διαθέσιμες."
+        }
         settingButton("Προβολή μετρήσεων") {
             startActivity(android.content.Intent(this, DashboardActivity::class.java))
         }
@@ -263,11 +273,18 @@ class MainActivity : ComponentActivity() {
         })
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.rgb(7,17,31)); clipToPadding = false; addView(root) })
         BackgroundSync.scheduleIfEnabled(this)
+        AppUpdater.schedule(this)
         if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             client = HealthConnectClient.getOrCreate(this)
             updateConnectedAppsStatus()
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleIncomingIntent(intent)
+        if (intent?.action == AppUpdater.ACTION_SHOW_UPDATE) {
+            intent.action = null
+            lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
+        } else {
+            lifecycleScope.launch { AppUpdater.check(this@MainActivity) }
+        }
     }
 
     private fun openWebApp(app: String) {
@@ -287,6 +304,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshPermissionStatus(true)
         ZeldaWidget.updateAll(this)
+        AppUpdater.installPending(this)
     }
 
     private fun refreshPermissionStatus(showStatus: Boolean) {
@@ -312,7 +330,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingIntent(intent)
+        if (intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
+            intent.action = null
+            lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
+        } else handleIncomingIntent(intent)
     }
 
     private fun handleIncomingIntent(incoming: Intent?) {
