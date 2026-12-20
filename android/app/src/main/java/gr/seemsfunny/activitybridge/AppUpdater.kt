@@ -94,7 +94,7 @@ internal object AppUpdater {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && now - prefs.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL_MS) return
-        if (force) withContext(Dispatchers.Main) { onStatus?.invoke("Έλεγχος για νέα έκδοση Activity...") }
+        if (force) withContext(Dispatchers.Main) { onStatus?.invoke("Έλεγχος για νέα έκδοση $APP_TITLE...") }
 
         val result = withContext(Dispatchers.IO) {
             runCatching {
@@ -112,7 +112,7 @@ internal object AppUpdater {
         }
         if (update.versionCode <= installedVersionCode(activity)) {
             if (force) withContext(Dispatchers.Main) {
-                onStatus?.invoke("✓ Το Activity είναι ενημερωμένο (έκδοση ${installedVersionName(activity)}).")
+                onStatus?.invoke("✓ Το $APP_TITLE είναι ενημερωμένο (έκδοση ${installedVersionName(activity)}).")
             }
             return
         }
