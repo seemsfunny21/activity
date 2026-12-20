@@ -393,7 +393,7 @@ class WebAppActivity : ComponentActivity() {
         if (BuildConfig.DIRECT_ZELDA && intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
             checkForZeldaUpdate(force = true)
         }
-        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty
+        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
         if (::webView.isInitialized) openWidgetTarget(webView)
     }
 
