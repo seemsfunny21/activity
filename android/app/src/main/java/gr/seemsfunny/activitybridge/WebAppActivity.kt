@@ -45,6 +45,7 @@ class WebAppActivity : ComponentActivity() {
         // First-open gate: intro/login load only after the permission answer,
         // granted or denied alike.
         pendingStartUrl?.let { url -> pendingStartUrl = null; if (::webView.isInitialized) webView.loadUrl(url) }
+        if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate()
         if (stepsPermission in granted) {
             BackgroundSync.schedule(this)
             reply?.postMessage("healthPermissionGranted")
@@ -241,8 +242,6 @@ class WebAppActivity : ComponentActivity() {
         if (app == APP_ZELDA) {
             BackgroundSync.scheduleIfEnabled(this)
             AppUpdater.schedule(this)
-            // Check for a newer Zelda APK whenever the native game is opened.
-            lifecycleScope.launch { AppUpdater.check(this@WebAppActivity) }
             lifecycleScope.launch {
                 runCatching {
                     if (HealthConnectClient.getSdkStatus(this@WebAppActivity) == HealthConnectClient.SDK_AVAILABLE) {
@@ -379,13 +378,21 @@ class WebAppActivity : ComponentActivity() {
             }
         } else {
             webView.loadUrl(startUrl)
+            if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate()
         }
+    }
+
+    private fun checkForZeldaUpdate(force: Boolean = false) {
+        lifecycleScope.launch { AppUpdater.check(this@WebAppActivity, force = force) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
+        if (BuildConfig.DIRECT_ZELDA && intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
+            checkForZeldaUpdate(force = true)
+        }
+        widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty
         if (::webView.isInitialized) openWidgetTarget(webView)
     }
 
