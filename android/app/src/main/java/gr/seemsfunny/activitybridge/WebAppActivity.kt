@@ -417,24 +417,7 @@ class WebAppActivity : ComponentActivity() {
     override fun onDestroy() {
         if (::webView.isInitialized) {
             webView.stopLoading()
-            if (app == APP_ZELDA) {
-            BackgroundSync.scheduleIfEnabled(this)
-            AppUpdater.schedule(this)
-            lifecycleScope.launch {
-                runCatching {
-                    if (HealthConnectClient.getSdkStatus(this@WebAppActivity) == HealthConnectClient.SDK_AVAILABLE) {
-                        val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
-                        val granted = client.permissionController.getGrantedPermissions()
-                        if (stepsPermission in granted) {
-                            withContext(Dispatchers.IO) {
-                                ActivityCloud.syncZeldaDailySteps(this@WebAppActivity, client, 7)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        webView.webChromeClient = null
+            webView.webChromeClient = null
             webView.webViewClient = WebViewClient()
             webView.destroy()
         }
