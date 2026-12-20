@@ -241,6 +241,8 @@ class WebAppActivity : ComponentActivity() {
         if (app == APP_ZELDA) {
             BackgroundSync.scheduleIfEnabled(this)
             AppUpdater.schedule(this)
+            // Check for a newer Zelda APK whenever the native game is opened.
+            lifecycleScope.launch { AppUpdater.check(this@WebAppActivity) }
             lifecycleScope.launch {
                 runCatching {
                     if (HealthConnectClient.getSdkStatus(this@WebAppActivity) == HealthConnectClient.SDK_AVAILABLE) {
