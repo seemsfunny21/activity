@@ -96,6 +96,13 @@ class WebAppActivity : ComponentActivity() {
                 if (isMainFrame && sourceOrigin.host == "seemsfunny21.github.io") {
                     val messageData = message.data.orEmpty()
                     when {
+                        messageData == "openHealthConnectSettings" -> {
+                            startActivity(
+                                Intent(this, MainActivity::class.java)
+                                    .putExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", true)
+                            )
+                            replyProxy.postMessage("healthSettingsOpened")
+                        }
                         messageData == "getDeviceToken" ->
                             replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
                         messageData == "getSessionTokens" ->
