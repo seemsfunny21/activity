@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private var pendingCloudSync = false
     private var pendingRequestedSyncTarget: String? = null
     private var permissionCheckInProgress = false
+    private var settingsPanel: LinearLayout? = null
     private val requestNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status.text = if (granted) "✓ Οι ειδοποιήσεις αναβάθμισης είναι ενεργές." else "Οι ειδοποιήσεις αναβάθμισης δεν ενεργοποιήθηκαν. Ο έλεγχος στο άνοιγμα και από τις ρυθμίσεις συνεχίζει κανονικά."
     }
@@ -186,6 +187,7 @@ class MainActivity : ComponentActivity() {
             background = panelBackground()
         }
 
+        settingsPanel = settingsContent
         fun settingButton(label: String, action: () -> Unit) {
             val b = Button(this).apply {
                 text = label
@@ -239,7 +241,7 @@ class MainActivity : ComponentActivity() {
             settingsContent.visibility = if (settingsContent.visibility == android.view.View.VISIBLE)
                 android.view.View.GONE else android.view.View.VISIBLE
         }
-        settingButton("Δικαιώματα Health Connect · όλες οι μετρήσεις") {
+        settingButton("Ρυθμίσεις βημάτων · όλα τα δικαιώματα Health Connect") {
             if (client != null) requestPermissions.launch(permissions + "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")
             else status.text = "Το Health Connect δεν είναι διαθέσιμο."
         }
@@ -279,17 +281,50 @@ class MainActivity : ComponentActivity() {
             updateConnectedAppsStatus()
         } else status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
         handleIncomingIntent(intent)
-        // Ζelda-only app: launcher opens Zelda directly. Settings/deep links
-        // stay in this native shell for Health Connect permissions.
-        if (intent?.action == android.content.Intent.ACTION_MAIN &&
-            !intent.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false)) {
-            openWebApp(WebAppActivity.APP_ZELDA)
+        // Ζelda-only app: launcher opens Zelda directly and syncs steps the
+        // same way the old Zelda banner did. The web "Ρυθμίσεις βημάτων"
+        // bridge lands here with EXTRA_SETTINGS and opens the Health
+        // Connect permission flow instead of the game.
+        if (intent?.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false) == true) {
+            openStepSettings()
+        } else if (intent?.action == android.content.Intent.ACTION_MAIN) {
+            syncRequestedTarget(WebAppActivity.APP_ZELDA)
         }
         if (intent?.action == AppUpdater.ACTION_SHOW_UPDATE) {
             intent.action = null
             lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
         } else {
             lifecycleScope.launch { AppUpdater.check(this@MainActivity) }
+        }
+    }
+
+    // Web bridge entry ("Ρυθμίσεις βημάτων" in Zelda settings): expand the
+    // native settings panel and, when step/background permission is missing,
+    // open the Health Connect permission flow for exactly those two grants.
+    // On grant, requestCloudSteps continues into a Zelda step sync, which
+    // also (re)schedules the periodic background sync.
+    private fun openStepSettings() {
+        settingsPanel?.visibility = android.view.View.VISIBLE
+        val hc = client
+        if (hc == null) {
+            status.text = "Απαιτείται διαθέσιμο και ενημερωμένο Health Connect."
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = hc.permissionController.getGrantedPermissions()
+                val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+                if (stepsPermission in granted && backgroundPermission in granted) {
+                    BackgroundSync.schedule(this@MainActivity)
+                    status.text = "✓ Η άδεια βημάτων και ο παρασκηνιακός συγχρονισμός είναι ενεργά."
+                } else {
+                    status.text = "Χρειάζεται άδεια ανάγνωσης βημάτων και παρασκηνιακού συγχρονισμού. Άνοιγμα δικαιωμάτων Health Connect..."
+                    pendingRequestedSyncTarget = WebAppActivity.APP_ZELDA
+                    requestCloudSteps.launch(setOf(stepsPermission, backgroundPermission))
+                }
+            } catch (_: Exception) {
+                status.text = "Δεν ήταν δυνατός ο έλεγχος δικαιωμάτων Health Connect. Πάτησε «Ρυθμίσεις βημάτων» παρακάτω."
+            }
         }
     }
 
@@ -336,7 +371,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
+        if (intent.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false)) {
+            openStepSettings()
+        } else if (intent.action == android.content.Intent.ACTION_MAIN) {
+            syncRequestedTarget(WebAppActivity.APP_ZELDA)
+        } else if (intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
             intent.action = null
             lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
         } else handleIncomingIntent(intent)
