@@ -75,4 +75,9 @@ check('update notification and manual button', updater.includes('NotificationCom
 check('update metadata exact Activity APK and hash', updater.includes('activity-update.json') && updater.includes('releases/download/latest/activity.apk') && updater.includes('sha256(tempFile)'));
 check('update verifies package version and same signing certificate', updater.includes('archive.packageName == context.packageName') && updater.includes('archiveCerts == installedCerts') && updater.includes('GET_SIGNING_CERTIFICATES'));
 check('update install permission and file provider scoped to downloads', manifest.includes('REQUEST_INSTALL_PACKAGES') && manifest.includes('androidx.core.content.FileProvider') && filePaths.includes('external-files-path') && filePaths.includes('path="Download/"'));
+check('app label is Ζelda with Greek Zeta', manifest.includes('android:label="Ζelda"'));
+check('web bridge openHealthConnectSettings reaches native settings', webApp.includes('messageData == "openHealthConnectSettings"') && main.includes('EXTRA_SETTINGS') && main.includes('fun openStepSettings()'));
+check('step settings requests steps plus background permission', main.includes('requestCloudSteps.launch(setOf(stepsPermission, backgroundPermission))'));
+check('launcher opens Zelda with immediate step sync', main.includes('android.content.Intent.ACTION_MAIN') && main.split('ACTION_MAIN')[1].includes('syncRequestedTarget(WebAppActivity.APP_ZELDA)'));
+check('updater also accepts zelda.apk URL', updater.includes('releases/download/latest/zelda.apk') && updater.includes('update.apkUrl == ZELDA_APK_URL'));
 console.log(passed + ' android contract tests passed');
