@@ -12,8 +12,8 @@ android {
         applicationId = "gr.seemsfunny.activitybridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "2.6"
+        versionCode = 25
+        versionName = "2.5"
     }
     flavorDimensions += "app"
     productFlavors {
@@ -27,6 +27,8 @@ android {
         }
         create("zelda") {
             dimension = "app"
+            versionCode = 26
+            versionName = "2.6"
             applicationId = "gr.seemsfunny.zelda"
             manifestPlaceholders["appLabel"] = "Ζelda"
             buildConfigField("boolean", "DIRECT_ZELDA", "true")
