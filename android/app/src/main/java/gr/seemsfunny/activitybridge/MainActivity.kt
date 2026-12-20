@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun panelBackground() = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(20,45,75), Color.rgb(10,27,47))).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.rgb(48,91,135)) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(22),dp(18),dp(28)); setBackgroundColor(Color.rgb(7,17,31)) }
-        root.addView(TextView(this).apply { text = "Ζelda"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
+        root.addView(TextView(this).apply { text = if (BuildConfig.DIRECT_ZELDA) "Ζelda" else "Αctivity"; textSize = 27f; setTextColor(Color.rgb(239,247,255)); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); letterSpacing = -0.02f }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(4) })
         root.addView(TextView(this).apply { text = "HEALTH CONNECT  •  ΒΗΜΑΤΑ  •  ZELDA  •  ΠΟΔΗΛΑΣΙΑ"; textSize = 11f; letterSpacing = 0.12f; setTextColor(Color.rgb(91,190,231)) }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(18) })
         fun banner(icon: String, title: String, subtitle: String, colors: IntArray, action: () -> Unit) {
             val item = LinearLayout(this).apply {
@@ -217,6 +217,14 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.rgb(73, 52, 94), Color.rgb(117, 78, 42))) {
             syncRequestedTarget(WebAppActivity.APP_ZELDA)
         }
+        banner("🏃", "Τρέξιμο", "Σύντομα εδώ",
+            intArrayOf(Color.rgb(31, 48, 69), Color.rgb(24, 67, 76))) {
+            status.text = "Το Τρέξιμο θα προστεθεί εδώ σύντομα."
+        }
+        banner("♥", "Υγεία", "Μετρήσεις Health Connect",
+            intArrayOf(Color.rgb(31, 48, 69), Color.rgb(24, 67, 76))) {
+            startActivity(android.content.Intent(this, DashboardActivity::class.java))
+        }
         banner("↻", "Συγχρονισμός", "Ενημέρωση βημάτων σε όλες τις συνδεδεμένες εφαρμογές",
             intArrayOf(Color.rgb(20, 76, 105), Color.rgb(21, 105, 94))) {
             syncVoltesSteps()
@@ -287,7 +295,7 @@ class MainActivity : ComponentActivity() {
         // Connect permission flow instead of the game.
         if (intent?.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false) == true) {
             openStepSettings()
-        } else if (intent?.action == android.content.Intent.ACTION_MAIN) {
+        } else if (BuildConfig.DIRECT_ZELDA && intent?.action == android.content.Intent.ACTION_MAIN) {
             syncRequestedTarget(WebAppActivity.APP_ZELDA)
         }
         if (intent?.action == AppUpdater.ACTION_SHOW_UPDATE) {

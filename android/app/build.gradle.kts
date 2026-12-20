@@ -12,9 +12,29 @@ android {
         applicationId = "gr.seemsfunny.activitybridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "2.4"
+        versionCode = 25
+        versionName = "2.5"
     }
+    flavorDimensions += "app"
+    productFlavors {
+        create("activity") {
+            dimension = "app"
+            applicationId = "gr.seemsfunny.activitybridge"
+            manifestPlaceholders["appLabel"] = "Αctivity"
+            buildConfigField("boolean", "DIRECT_ZELDA", "false")
+            buildConfigField("String", "UPDATE_METADATA", "\"activity-update.json\"")
+            buildConfigField("String", "UPDATE_APK_URL", "\"https://github.com/seemsfunny21/applications/releases/download/latest/activity.apk\"")
+        }
+        create("zelda") {
+            dimension = "app"
+            applicationId = "gr.seemsfunny.zelda"
+            manifestPlaceholders["appLabel"] = "Ζelda"
+            buildConfigField("boolean", "DIRECT_ZELDA", "true")
+            buildConfigField("String", "UPDATE_METADATA", "\"zelda-update.json\"")
+            buildConfigField("String", "UPDATE_APK_URL", "\"https://github.com/seemsfunny21/applications/releases/download/latest/zelda.apk\"")
+        }
+    }
+    buildFeatures { buildConfig = true }
     signingConfigs {
         if (!stableStorePath.isNullOrBlank() &&
             !stableStorePassword.isNullOrBlank() &&

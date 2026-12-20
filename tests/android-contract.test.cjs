@@ -39,7 +39,7 @@ check('native WebView accepts only the selected app path', webApp.includes('uri.
 check('native bridge exposes the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
 check('remembered Zelda player session is encrypted separately from the device token', cloud.includes('ZELDA_PLAYER_TOKEN = "zelda-player-session-token"') && cloud.includes('saveZeldaPlayerTokenFromWeb') && cloud.includes('getZeldaPlayerTokenForWeb') && cloud.includes('clearZeldaPlayerTokenFromWeb'));
 check('origin-scoped WebView bridge supports player-token restore/save/clear', webApp.includes('messageData == "getSessionTokens"') && webApp.includes('savePlayerToken:') && webApp.includes('clearPlayerToken') && webApp.includes('isMainFrame'));
-check('stable release version is 2.4 code 24', gradle.includes('versionCode = 24') && gradle.includes('versionName = "2.4"'));
+check('stable release version is 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 check('WebView zoom gestures cannot swallow game taps', webApp.includes('setSupportZoom(false)') && webApp.includes('builtInZoomControls = false') && dashboard.includes('setSupportZoom(false)'));
 check('logo and boss videos autoplay in WebView', webApp.includes('mediaPlaybackRequiresUserGesture = false'));
 check('WebView touch focus only requested when unfocused', webApp.includes('if (!view.isFocused) view.requestFocus()'));
@@ -72,14 +72,19 @@ const updater = read('android/app/src/main/java/gr/seemsfunny/activitybridge/App
 const filePaths = read('android/app/src/main/res/xml/file_paths.xml');
 check('update check throttled on app open and daily background', updater.includes('CHECK_INTERVAL_MS = 6L') && updater.includes('PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)') && main.includes('AppUpdater.schedule(this)') && main.includes('AppUpdater.check(this@MainActivity)'));
 check('update notification and manual button', updater.includes('NotificationCompat.Builder') && updater.includes('ACTION_SHOW_UPDATE') && main.includes('Έλεγχος αναβάθμισης Activity') && main.includes('Ειδοποιήσεις αναβάθμισης'));
-check('update metadata exact Activity APK and hash', updater.includes('activity-update.json') && updater.includes('releases/download/latest/activity.apk') && updater.includes('sha256(tempFile)'));
+check('update metadata flavor apk and hash', updater.includes('BuildConfig.UPDATE_METADATA') && gradle.includes('releases/download/latest/activity.apk') && gradle.includes('releases/download/latest/zelda.apk') && updater.includes('sha256(tempFile)'));
 check('update verifies package version and same signing certificate', updater.includes('archive.packageName == context.packageName') && updater.includes('archiveCerts == installedCerts') && updater.includes('GET_SIGNING_CERTIFICATES'));
 check('update install permission and file provider scoped to downloads', manifest.includes('REQUEST_INSTALL_PACKAGES') && manifest.includes('androidx.core.content.FileProvider') && filePaths.includes('external-files-path') && filePaths.includes('path="Download/"'));
-check('app label is Ζelda with Greek Zeta', manifest.includes('android:label="Ζelda"'));
+check('flavor labels Activity and Ζelda', gradle.includes('manifestPlaceholders["appLabel"] = "Αctivity"') && gradle.includes('manifestPlaceholders["appLabel"] = "Ζelda"') && manifest.includes('android:label="${appLabel}"'));
+check('separate applicationIds', gradle.includes('applicationId = "gr.seemsfunny.activitybridge"') && gradle.includes('applicationId = "gr.seemsfunny.zelda"'));
 check('web bridge openHealthConnectSettings requests Health Connect permission directly', webApp.includes('messageData == "openHealthConnectSettings"') && webApp.includes('requestHealthPermissions.launch') && webApp.includes('healthPermissionGranted') && webApp.includes('healthPermissionDenied'));
 check('step settings requests steps plus background permission', main.includes('requestCloudSteps.launch(setOf(stepsPermission, backgroundPermission))'));
-check('launcher opens Zelda with immediate step sync', main.includes('android.content.Intent.ACTION_MAIN') && main.split('ACTION_MAIN')[1].includes('syncRequestedTarget(WebAppActivity.APP_ZELDA)'));
-check('updater also accepts zelda.apk URL', updater.includes('releases/download/latest/zelda.apk') && updater.includes('update.apkUrl == ZELDA_APK_URL'));
+check('direct launch only zelda flavor', main.includes('BuildConfig.DIRECT_ZELDA && intent?.action == android.content.Intent.ACTION_MAIN'));
+check('updater flavor own apk only', gradle.includes('zelda-update.json') && gradle.includes('activity-update.json') && updater.includes('BuildConfig.UPDATE_APK_URL') && updater.includes('require(update.apkUrl == APK_URL)'));
 console.log(passed + ' android contract tests passed');
 
-check('launcher opens Zelda WebView directly with invisible native shell', manifest.includes('.WebAppActivity') && manifest.includes('ZeldaLaunchTheme') && webApp.includes('?: APP_ZELDA'));
+const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
+const zeldaManifest = read('android/app/src/zelda/AndroidManifest.xml');
+check('activity launcher is choice dashboard', activityManifest.includes('.MainActivity') && activityManifest.includes('LAUNCHER'));
+check('zelda launcher opens game directly', zeldaManifest.includes('.WebAppActivity') && zeldaManifest.includes('LAUNCHER'));
+check('zelda first open asks health before intro load', webApp.includes('health_permission_asked') && webApp.includes('pendingStartUrl = startUrl') && webApp.indexOf('health_permission_asked') < webApp.lastIndexOf('webView.loadUrl(startUrl)'));
