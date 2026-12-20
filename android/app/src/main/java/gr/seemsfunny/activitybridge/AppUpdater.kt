@@ -45,13 +45,10 @@ internal object AppUpdater {
     private const val OWNER = "seemsfunny21"
     private const val REPO = "applications"
     private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases/tags/latest"
-    private const val METADATA_NAME = "activity-update.json"
-    // Installed v2.2 builds accept only the activity.apk URL in update
-    // metadata, so activity-update.json keeps pointing there; zelda.apk is
-    // the identical signed file under the Ζelda name and is accepted here
-    // for future metadata once old builds are gone.
-    private const val APK_URL = "https://github.com/$OWNER/$REPO/releases/download/latest/activity.apk"
-    private const val ZELDA_APK_URL = "https://github.com/$OWNER/$REPO/releases/download/latest/zelda.apk"
+    private val METADATA_NAME get() = BuildConfig.UPDATE_METADATA
+    // Each flavor updates only from its own APK: Activity from
+    // activity.apk/activity-update.json, Ζelda from zelda.apk/zelda-update.json.
+    private val APK_URL get() = BuildConfig.UPDATE_APK_URL
     private const val APK_NAME = "activity-update.apk"
     private const val PREFS = "activity_app_updater"
     private const val LAST_CHECK = "last_check_ms"
@@ -216,7 +213,7 @@ internal object AppUpdater {
             sha256 = metadata.optString("sha256").lowercase()
         )
         require(update.versionCode > 0L && update.versionName.isNotBlank()) { "Μη έγκυρη έκδοση αναβάθμισης." }
-        require(update.apkUrl == APK_URL || update.apkUrl == ZELDA_APK_URL) { "Μη έγκυρη διεύθυνση αναβάθμισης." }
+        require(update.apkUrl == APK_URL) { "Μη έγκυρη διεύθυνση αναβάθμισης." }
         require(update.sha256.matches(Regex("[a-f0-9]{64}"))) { "Μη έγκυρο SHA-256 αναβάθμισης." }
         return update
     }

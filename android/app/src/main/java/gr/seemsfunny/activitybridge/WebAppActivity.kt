@@ -42,6 +42,9 @@ class WebAppActivity : ComponentActivity() {
     ) { granted ->
         val reply = healthReplyProxy
         healthReplyProxy = null
+        // First-open gate: intro/login load only after the permission answer,
+        // granted or denied alike.
+        pendingStartUrl?.let { url -> pendingStartUrl = null; if (::webView.isInitialized) webView.loadUrl(url) }
         if (stepsPermission in granted) {
             BackgroundSync.schedule(this)
             reply?.postMessage("healthPermissionGranted")
@@ -59,6 +62,7 @@ class WebAppActivity : ComponentActivity() {
             reply?.postMessage("healthPermissionDenied")
         }
     }
+    private var pendingStartUrl: String? = null
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private var widgetTarget: String = ""
@@ -302,10 +306,10 @@ class WebAppActivity : ComponentActivity() {
                     try {
                         val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                         val target = nativeIntent.data
-                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != "gr.seemsfunny.activitybridge") return true
+                        if (nativeIntent.getPackage() != null && nativeIntent.getPackage() != packageName) return true
                         if (target?.scheme != "seemsfunnyactivity" ||
                             target.host !in setOf("connect", "zelda-connect", "steps")) return true
-                        nativeIntent.setPackage("gr.seemsfunny.activitybridge")
+                        nativeIntent.setPackage(packageName)
                         nativeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         startActivity(nativeIntent)
                     } catch (_: Exception) {
@@ -350,9 +354,30 @@ class WebAppActivity : ComponentActivity() {
         setContentView(root)
         root.requestApplyInsets()
 
-        // Always start at the selected app's canonical URL. Restoring a stale or
-        // interrupted WebView state could otherwise reopen an empty loading page.
-        webView.loadUrl(startUrl)
+        // Ζelda first open: ask Health Connect step permissions BEFORE the
+        // intro video/login page loads. Denial still opens the game; the
+        // player can grant later from Ρυθμίσεις > Βήματα.
+        val prefs = getSharedPreferences("zelda_first_open", MODE_PRIVATE)
+        if (BuildConfig.DIRECT_ZELDA && app == APP_ZELDA &&
+            !prefs.getBoolean("health_permission_asked", false) &&
+            HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
+            prefs.edit().putBoolean("health_permission_asked", true).apply()
+            pendingStartUrl = startUrl
+            lifecycleScope.launch {
+                val granted = runCatching {
+                    HealthConnectClient.getOrCreate(this@WebAppActivity)
+                        .permissionController.getGrantedPermissions()
+                }.getOrDefault(emptySet())
+                if (stepsPermission in granted && backgroundPermission in granted) {
+                    pendingStartUrl = null
+                    webView.loadUrl(startUrl)
+                } else {
+                    requestHealthPermissions.launch(setOf(stepsPermission, backgroundPermission))
+                }
+            }
+        } else {
+            webView.loadUrl(startUrl)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
