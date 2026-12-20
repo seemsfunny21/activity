@@ -372,6 +372,7 @@ class WebAppActivity : ComponentActivity() {
                 if (stepsPermission in granted && backgroundPermission in granted) {
                     pendingStartUrl = null
                     webView.loadUrl(startUrl)
+                    checkForZeldaUpdate()
                 } else {
                     requestHealthPermissions.launch(setOf(stepsPermission, backgroundPermission))
                 }
