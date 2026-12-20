@@ -12,7 +12,15 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.StepsRecord
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.webkit.WebViewFeature
 
 class WebAppActivity : ComponentActivity() {
@@ -26,6 +34,31 @@ class WebAppActivity : ComponentActivity() {
         private const val ZELDA_URL = "https://seemsfunny21.github.io/zeldatraveler/"
     }
 
+    private var healthReplyProxy: androidx.webkit.JavaScriptReplyProxy? = null
+    private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
+    private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    private val requestHealthPermissions = registerForActivityResult(
+        PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        val reply = healthReplyProxy
+        healthReplyProxy = null
+        if (stepsPermission in granted) {
+            BackgroundSync.schedule(this)
+            reply?.postMessage("healthPermissionGranted")
+            // Best-effort immediate sync; permission itself is already granted
+            // even if the account is not paired yet.
+            lifecycleScope.launch {
+                runCatching {
+                    val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
+                    withContext(Dispatchers.IO) {
+                        ActivityCloud.syncZeldaDailySteps(this@WebAppActivity, client, 7)
+                    }
+                }
+            }
+        } else {
+            reply?.postMessage("healthPermissionDenied")
+        }
+    }
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private var widgetTarget: String = ""
@@ -33,7 +66,7 @@ class WebAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val app = intent.getStringExtra(EXTRA_APP)
+        val app = intent.getStringExtra(EXTRA_APP) ?: APP_ZELDA
         widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
         val (title, startUrl) = when (app) {
             APP_VOLTES -> "Ποδηλασία" to VOLTES_URL
@@ -44,12 +77,12 @@ class WebAppActivity : ComponentActivity() {
             }
         }
 
-        window.statusBarColor = Color.rgb(7, 17, 31)
-        window.navigationBarColor = Color.rgb(7, 17, 31)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 17, 31))
+            setBackgroundColor(Color.BLACK)
         }
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -62,7 +95,7 @@ class WebAppActivity : ComponentActivity() {
         root.addView(progress, LinearLayout.LayoutParams(-1, 3))
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(7, 17, 31))
+            setBackgroundColor(Color.BLACK)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             overScrollMode = View.OVER_SCROLL_NEVER
             isEnabled = true
@@ -97,11 +130,29 @@ class WebAppActivity : ComponentActivity() {
                     val messageData = message.data.orEmpty()
                     when {
                         messageData == "openHealthConnectSettings" -> {
-                            startActivity(
-                                Intent(this, MainActivity::class.java)
-                                    .putExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", true)
-                            )
-                            replyProxy.postMessage("healthSettingsOpened")
+                            // Ask Health Connect directly from the game screen:
+                            // steps + background read, no detour through the
+                            // native settings panel and no stuck web note.
+                            if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
+                                replyProxy.postMessage("healthPermissionDenied")
+                            } else {
+                                healthReplyProxy = replyProxy
+                                lifecycleScope.launch {
+                                    val granted = runCatching {
+                                        HealthConnectClient.getOrCreate(this@WebAppActivity)
+                                            .permissionController.getGrantedPermissions()
+                                    }.getOrDefault(emptySet())
+                                    if (stepsPermission in granted && backgroundPermission in granted) {
+                                        healthReplyProxy = null
+                                        BackgroundSync.schedule(this@WebAppActivity)
+                                        replyProxy.postMessage("healthPermissionGranted")
+                                    } else {
+                                        requestHealthPermissions.launch(
+                                            setOf(stepsPermission, backgroundPermission)
+                                        )
+                                    }
+                                }
+                            }
                         }
                         messageData == "getDeviceToken" ->
                             replyProxy.postMessage(ActivityCloud.getZeldaDeviceTokenForWeb(this))
@@ -182,6 +233,23 @@ class WebAppActivity : ComponentActivity() {
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, false)
+        }
+        if (app == APP_ZELDA) {
+            BackgroundSync.scheduleIfEnabled(this)
+            AppUpdater.schedule(this)
+            lifecycleScope.launch {
+                runCatching {
+                    if (HealthConnectClient.getSdkStatus(this@WebAppActivity) == HealthConnectClient.SDK_AVAILABLE) {
+                        val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
+                        val granted = client.permissionController.getGrantedPermissions()
+                        if (stepsPermission in granted) {
+                            withContext(Dispatchers.IO) {
+                                ActivityCloud.syncZeldaDailySteps(this@WebAppActivity, client, 7)
+                            }
+                        }
+                    }
+                }
+            }
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -349,7 +417,24 @@ class WebAppActivity : ComponentActivity() {
     override fun onDestroy() {
         if (::webView.isInitialized) {
             webView.stopLoading()
-            webView.webChromeClient = null
+            if (app == APP_ZELDA) {
+            BackgroundSync.scheduleIfEnabled(this)
+            AppUpdater.schedule(this)
+            lifecycleScope.launch {
+                runCatching {
+                    if (HealthConnectClient.getSdkStatus(this@WebAppActivity) == HealthConnectClient.SDK_AVAILABLE) {
+                        val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
+                        val granted = client.permissionController.getGrantedPermissions()
+                        if (stepsPermission in granted) {
+                            withContext(Dispatchers.IO) {
+                                ActivityCloud.syncZeldaDailySteps(this@WebAppActivity, client, 7)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        webView.webChromeClient = null
             webView.webViewClient = WebViewClient()
             webView.destroy()
         }
