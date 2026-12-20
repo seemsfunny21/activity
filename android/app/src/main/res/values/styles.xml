@@ -16,6 +16,13 @@
         <item name="android:buttonStyle">@style/ActivityButton</item>
     </style>
 
+    <style name="ZeldaLaunchTheme" parent="@style/ActivityTheme">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
     <style name="ActivityButton" parent="@android:style/Widget.Material.Button">
         <item name="android:background">@drawable/activity_button_background</item>
         <item name="android:textColor">@color/activity_text_primary</item>
