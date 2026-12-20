@@ -49,6 +49,7 @@ internal object AppUpdater {
     // Each flavor updates only from its own APK: Activity from
     // activity.apk/activity-update.json, Ζelda from zelda.apk/zelda-update.json.
     private val APK_URL get() = BuildConfig.UPDATE_APK_URL
+    private val APP_TITLE get() = if (BuildConfig.DIRECT_ZELDA) "Zelda Traveler" else "Activity"
     private const val APK_NAME = "activity-update.apk"
     private const val PREFS = "activity_app_updater"
     private const val LAST_CHECK = "last_check_ms"
@@ -123,7 +124,7 @@ internal object AppUpdater {
         withContext(Dispatchers.Main) {
             if (activity.isFinishing || activity.isDestroyed) return@withContext
             AlertDialog.Builder(activity)
-                .setTitle("Αναβάθμιση Activity")
+                .setTitle("Αναβάθμιση $APP_TITLE")
                 .setMessage("Υπάρχει διαθέσιμη η έκδοση ${update.versionName}. Με ένα πάτημα θα γίνει λήψη, έλεγχος υπογραφής και εγκατάσταση πάνω στην υπάρχουσα εφαρμογή, κρατώντας τα δεδομένα.")
                 .setNegativeButton("Αργότερα") { _, _ ->
                     prefs.edit()
@@ -164,7 +165,7 @@ internal object AppUpdater {
                 }
             )
         }
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val intent = Intent(context, if (BuildConfig.DIRECT_ZELDA) WebAppActivity::class.java else MainActivity::class.java).apply {
             action = ACTION_SHOW_UPDATE
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -176,7 +177,7 @@ internal object AppUpdater {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Νέα έκδοση Activity ${update.versionName}")
+            .setContentTitle("Νέα έκδοση $APP_TITLE ${update.versionName}")
             .setContentText("Πάτα για λήψη και εγκατάσταση με ένα tap.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
@@ -297,7 +298,7 @@ internal object AppUpdater {
         val tempFile = File(directory, tempName)
         val request = DownloadManager.Request(Uri.parse(cacheBusted(update.apkUrl)))
             .setTitle("Activity – αναβάθμιση")
-            .setDescription("Λήψη νέας έκδοσης")
+            .setDescription("Λήψη νέας έκδοσης $APP_TITLE")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, tempName)
             .setMimeType("application/vnd.android.package-archive")
@@ -344,10 +345,10 @@ internal object AppUpdater {
         for (attempt in 1..MAX_DOWNLOAD_ATTEMPTS) {
             var downloaded: File? = null
             try {
-                withContext(Dispatchers.Main) { onStatus?.invoke("Λήψη και επαλήθευση νέας έκδοσης Activity...") }
+                withContext(Dispatchers.Main) { onStatus?.invoke("Λήψη και επαλήθευση νέας έκδοσης $APP_TITLE...") }
                 val update = fetchUpdateInfo()
                 if (update.versionCode <= installedVersionCode(activity)) {
-                    withContext(Dispatchers.Main) { onStatus?.invoke("✓ Το Activity είναι ήδη ενημερωμένο.") }
+                    withContext(Dispatchers.Main) { onStatus?.invoke("✓ Το $APP_TITLE είναι ήδη ενημερωμένο.") }
                     return@withContext
                 }
                 downloaded = downloadVerified(activity, manager, update, attempt)
