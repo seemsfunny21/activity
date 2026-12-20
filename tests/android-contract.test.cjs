@@ -39,7 +39,7 @@ check('native WebView accepts only the selected app path', webApp.includes('uri.
 check('native bridge exposes the encrypted Zelda device token', cloud.includes('fun getZeldaDeviceTokenForWeb(context: Context)') && webApp.includes('getZeldaDeviceTokenForWeb(this)'));
 check('remembered Zelda player session is encrypted separately from the device token', cloud.includes('ZELDA_PLAYER_TOKEN = "zelda-player-session-token"') && cloud.includes('saveZeldaPlayerTokenFromWeb') && cloud.includes('getZeldaPlayerTokenForWeb') && cloud.includes('clearZeldaPlayerTokenFromWeb'));
 check('origin-scoped WebView bridge supports player-token restore/save/clear', webApp.includes('messageData == "getSessionTokens"') && webApp.includes('savePlayerToken:') && webApp.includes('clearPlayerToken') && webApp.includes('isMainFrame'));
-check('stable release version is 2.2 code 22', gradle.includes('versionCode = 22') && gradle.includes('versionName = "2.2"'));
+check('stable release version is 2.3 code 23', gradle.includes('versionCode = 23') && gradle.includes('versionName = "2.3"'));
 check('WebView zoom gestures cannot swallow game taps', webApp.includes('setSupportZoom(false)') && webApp.includes('builtInZoomControls = false') && dashboard.includes('setSupportZoom(false)'));
 check('logo and boss videos autoplay in WebView', webApp.includes('mediaPlaybackRequiresUserGesture = false'));
 check('WebView touch focus only requested when unfocused', webApp.includes('if (!view.isFocused) view.requestFocus()'));

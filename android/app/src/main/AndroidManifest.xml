@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
     <queries><package android:name="com.google.android.apps.healthdata"/></queries>
-    <application android:label="Αctivity" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/ActivityTheme" android:hardwareAccelerated="true">
+    <application android:label="Ζelda" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/ActivityTheme" android:hardwareAccelerated="true">
         <activity android:name=".DashboardActivity" android:exported="false"/>
         <activity android:name=".WebAppActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|uiMode"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
