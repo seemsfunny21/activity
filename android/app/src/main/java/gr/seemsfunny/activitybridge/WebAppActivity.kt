@@ -355,26 +355,23 @@ class WebAppActivity : ComponentActivity() {
         setContentView(root)
         root.requestApplyInsets()
 
-        // Ζelda first open: ask Health Connect step permissions BEFORE the
-        // intro video/login page loads. Denial still opens the game; the
-        // player can grant later from Ρυθμίσεις > Βήματα.
-        val prefs = getSharedPreferences("zelda_first_open", MODE_PRIVATE)
+        // Check the step-read permission on every Zelda app launch.
+        // Request it only when missing; an existing grant never triggers a
+        // second prompt. Background access remains optional for periodic sync.
         if (BuildConfig.DIRECT_ZELDA && app == APP_ZELDA &&
-            !prefs.getBoolean("health_permission_asked", false) &&
             HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
-            prefs.edit().putBoolean("health_permission_asked", true).apply()
             pendingStartUrl = startUrl
             lifecycleScope.launch {
                 val granted = runCatching {
                     HealthConnectClient.getOrCreate(this@WebAppActivity)
                         .permissionController.getGrantedPermissions()
                 }.getOrDefault(emptySet())
-                if (stepsPermission in granted && backgroundPermission in granted) {
+                if (stepsPermission in granted) {
                     pendingStartUrl = null
                     webView.loadUrl(startUrl)
                     checkForZeldaUpdate()
                 } else {
-                    requestHealthPermissions.launch(setOf(stepsPermission, backgroundPermission))
+                    requestHealthPermissions.launch(setOf(stepsPermission))
                 }
             }
         } else {
