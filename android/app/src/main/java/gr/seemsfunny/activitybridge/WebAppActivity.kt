@@ -1,7 +1,10 @@
 package gr.seemsfunny.activitybridge
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
@@ -12,6 +15,7 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -35,6 +39,9 @@ class WebAppActivity : ComponentActivity() {
     }
 
     private var healthReplyProxy: androidx.webkit.JavaScriptReplyProxy? = null
+    private val requestBattleNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && ::webView.isInitialized) webView.evaluateJavascript("window.ZeldaWorldTravel?.syncNativeBattleReminders?.()", null)
+    }
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     private val requestHealthPermissions = registerForActivityResult(
@@ -168,6 +175,11 @@ class WebAppActivity : ComponentActivity() {
                                     .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
                                     .toString()
                             )
+                        messageData.startsWith("setBattleReminderCount:") -> {
+                            val count = messageData.substringAfter("setBattleReminderCount:").toIntOrNull()
+                            if (count != null) ZeldaBattleReminderWorker.update(this, count)
+                            replyProxy.postMessage("battleRemindersUpdated")
+                        }
                         messageData.startsWith("savePlayerToken:") -> {
                             val token = messageData.substringAfter("savePlayerToken:")
                             try {
@@ -205,6 +217,7 @@ class WebAppActivity : ComponentActivity() {
                         }
                         messageData == "clearPlayerToken" -> {
                             ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
+                            ZeldaBattleReminderWorker.update(this, 0)
                             // Logout must also clear the previous player's
                             // widget, even if the web side sends no
                             // separate clearWidgetState message.
@@ -268,6 +281,7 @@ class WebAppActivity : ComponentActivity() {
                 progress.visibility = View.GONE
                 super.onPageFinished(view, url)
                 openWidgetTarget(view)
+                if (BuildConfig.DIRECT_ZELDA) requestBattleNotificationsIfNeeded()
             }
 
             override fun onReceivedError(
@@ -380,6 +394,15 @@ class WebAppActivity : ComponentActivity() {
         }
     }
 
+    private fun requestBattleNotificationsIfNeeded() {
+        if (!BuildConfig.DIRECT_ZELDA || Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("zelda-battle-notifications", MODE_PRIVATE)
+        if (prefs.getBoolean("permission_asked", false)) return
+        prefs.edit().putBoolean("permission_asked", true).apply()
+        requestBattleNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun checkForZeldaUpdate(force: Boolean = false) {
         lifecycleScope.launch { AppUpdater.check(this@WebAppActivity, force = force) }
     }
@@ -397,13 +420,16 @@ class WebAppActivity : ComponentActivity() {
     // Widget tap destination. Battle falls back to Chronicle/missions tab
     // buttons already present in the game; no game state is changed here.
     private fun openWidgetTarget(view: WebView) {
-        val tab = when (widgetTarget) {
-            "map" -> "map"
-            "missions" -> "missions"
-            "chronicle" -> "chronicle"
+        val target = widgetTarget
+        if (target.isBlank()) return
+        widgetTarget = ""
+        val script = when (target) {
+            "map" -> "document.querySelector('.nav-btn[data-tab=\\\"map\\\"]')?.click();"
+            "missions" -> "document.querySelector('.nav-btn[data-tab=\\\"missions\\\"]')?.click();"
+            "chronicle" -> "document.querySelector('.nav-btn[data-tab=\\\"chronicle\\\"]')?.click();"
+            "battle" -> "document.querySelector('.nav-btn[data-tab=\\\"map\\\"]')?.click(); window.ZeldaWorldTravel?.openNextQueuedEncounter?.();"
             else -> return
         }
-        val script = "document.querySelector('.nav-btn[data-tab=\"" + tab + "\"]')?.click();"
         view.postDelayed({ view.evaluateJavascript(script, null) }, 700)
         view.postDelayed({ view.evaluateJavascript(script, null) }, 2200)
     }
