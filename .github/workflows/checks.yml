@@ -24,36 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Restore stable Android signing key when configured
-        id: signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.ACTIVITY_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.ACTIVITY_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.ACTIVITY_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ACTIVITY_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          missing=()
-          [ -n "$ANDROID_KEYSTORE_BASE64" ] || missing+=("ANDROID_KEYSTORE_BASE64 (or ACTIVITY_KEYSTORE_BASE64)")
-          [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || missing+=("ANDROID_KEYSTORE_PASSWORD (or ACTIVITY_KEYSTORE_PASSWORD)")
-          [ -n "$ANDROID_KEY_ALIAS" ] || missing+=("ANDROID_KEY_ALIAS (or ACTIVITY_KEY_ALIAS)")
-          [ -n "$ANDROID_KEY_PASSWORD" ] || missing+=("ANDROID_KEY_PASSWORD (or ACTIVITY_KEY_PASSWORD)")
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "stable_signing_available=false" >> "$GITHUB_OUTPUT"
-            echo "Signing secrets unavailable to seemsfunny21/activity: ${missing[*]}"
-            echo "GitHub Actions secrets are repository-scoped. Configure the existing key in this repository, or select the Environment that contains it."
-            echo "Building a debug-signed APK for CI only; publishing is disabled."
-            exit 0
-          fi
-          KEYSTORE="$RUNNER_TEMP/activity-signing.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          test -s "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "ACTIVITY_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-          echo "ACTIVITY_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ACTIVITY_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ACTIVITY_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "stable_signing_available=true" >> "$GITHUB_OUTPUT"
+      # Stable release signing is owned by seemsfunny21/applications, where the existing
+      # release keystore secrets live. This repository only builds a CI debug APK.
       - name: Install Android API 36 SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
@@ -77,15 +49,3 @@ jobs:
         with:
           name: activity-bridge-debug
           path: activity.apk
-      - name: Publish latest APK download
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.stable_signing_available == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Activity – latest
-          body: |
-            Αυτόματη έκδοση της εφαρμογής Activity για Android.
-            Κατέβασε το activity.apk και εγκατέστησέ το στη συσκευή σου.
-          files: activity.apk
-          overwrite_files: true
-          make_latest: true
