@@ -296,7 +296,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false) == true) {
             openStepSettings()
         } else if (BuildConfig.DIRECT_ZELDA && intent?.action == android.content.Intent.ACTION_MAIN) {
-            syncRequestedTarget(WebAppActivity.APP_ZELDA)
+            // WebAppActivity owns the Zelda startup permission check and sync.
+            // Avoid launching a competing permission request from MainActivity.
+            openWebApp(WebAppActivity.APP_ZELDA)
         }
         if (intent?.action == AppUpdater.ACTION_SHOW_UPDATE) {
             intent.action = null
@@ -382,7 +384,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("gr.seemsfunny.activitybridge.EXTRA_SETTINGS", false)) {
             openStepSettings()
         } else if (intent.action == android.content.Intent.ACTION_MAIN) {
-            syncRequestedTarget(WebAppActivity.APP_ZELDA)
+            openWebApp(WebAppActivity.APP_ZELDA)
         } else if (intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
             intent.action = null
             lifecycleScope.launch { AppUpdater.check(this@MainActivity, force = true) { status.text = it } }
