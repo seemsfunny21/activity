@@ -26,6 +26,7 @@ class ZeldaBattleReminderWorker(
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val pending = prefs.getInt(KEY_PENDING, 0)
+        val generation = prefs.getInt(KEY_GENERATION, 0)
         if (pending <= 0) return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -67,7 +68,7 @@ class ZeldaBattleReminderWorker(
             return Result.success()
         }
 
-        scheduleNext(applicationContext, prefs.getInt(KEY_GENERATION, 0))
+        scheduleNext(applicationContext, generation)
         return Result.success()
     }
 
