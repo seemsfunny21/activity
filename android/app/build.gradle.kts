@@ -27,8 +27,8 @@ android {
         }
         create("zelda") {
             dimension = "app"
-            versionCode = 26
-            versionName = "2.6"
+            versionCode = 27
+            versionName = "2.7"
             applicationId = "gr.seemsfunny.zelda"
             manifestPlaceholders["appLabel"] = "Ζelda"
             buildConfigField("boolean", "DIRECT_ZELDA", "true")
