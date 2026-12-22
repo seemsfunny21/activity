@@ -52,7 +52,7 @@ class WebAppActivity : ComponentActivity() {
         // First-open gate: intro/login load only after the permission answer,
         // granted or denied alike.
         pendingStartUrl?.let { url -> pendingStartUrl = null; if (::webView.isInitialized) webView.loadUrl(url) }
-        if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate()
+        if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate(force = true)
         if (stepsPermission in granted) {
             BackgroundSync.schedule(this)
             reply?.postMessage("healthPermissionGranted")
@@ -383,14 +383,14 @@ class WebAppActivity : ComponentActivity() {
                 if (stepsPermission in granted) {
                     pendingStartUrl = null
                     webView.loadUrl(startUrl)
-                    checkForZeldaUpdate()
+                    checkForZeldaUpdate(force = true)
                 } else {
                     requestHealthPermissions.launch(setOf(stepsPermission))
                 }
             }
         } else {
             webView.loadUrl(startUrl)
-            if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate()
+            if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate(force = true)
         }
     }
 
