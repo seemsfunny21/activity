@@ -121,21 +121,10 @@ internal object AppUpdater {
             now - prefs.getLong(DISMISSED_AT, 0L) < DISMISS_INTERVAL_MS
         ) return
 
-        withContext(Dispatchers.Main) {
-            if (activity.isFinishing || activity.isDestroyed) return@withContext
-            AlertDialog.Builder(activity)
-                .setTitle("Αναβάθμιση $APP_TITLE")
-                .setMessage("Υπάρχει διαθέσιμη η έκδοση ${update.versionName}. Με ένα πάτημα θα γίνει λήψη, έλεγχος υπογραφής και εγκατάσταση πάνω στην υπάρχουσα εφαρμογή, κρατώντας τα δεδομένα.")
-                .setNegativeButton("Αργότερα") { _, _ ->
-                    prefs.edit()
-                        .putLong(DISMISSED_VERSION, update.versionCode)
-                        .putLong(DISMISSED_AT, System.currentTimeMillis())
-                        .apply()
-                }
-                .setPositiveButton("Λήψη και εγκατάσταση") { _, _ ->
-                    activity.lifecycleScope.launch { downloadAndInstall(activity, onStatus) }
-                }
-                .show()
+        // Start the verified download automatically as soon as a newer release is found.
+        // Android still owns the final package-install confirmation.
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            activity.lifecycleScope.launch { downloadAndInstall(activity, onStatus) }
         }
     }
 
