@@ -441,6 +441,7 @@ class WebAppActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.DIRECT_ZELDA) AppUpdater.installPending(this)
         if (::webView.isInitialized) {
             webView.onResume()
             webView.requestFocus()
