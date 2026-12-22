@@ -27,8 +27,8 @@ android {
         }
         create("zelda") {
             dimension = "app"
-            versionCode = 28
-            versionName = "2.8"
+            versionCode = 29
+            versionName = "2.9"
             applicationId = "gr.seemsfunny.zelda"
             manifestPlaceholders["appLabel"] = "Ζelda"
             buildConfigField("boolean", "DIRECT_ZELDA", "true")
@@ -44,6 +44,10 @@ android {
             !stableKeyPassword.isNullOrBlank()
         ) {
             create("stable") {
+                // Keep both APK Signature Schemes v1 and v2 enabled so Android package installers
+                // on vendor-customized devices can parse the update consistently.
+                enableV1Signing = true
+                enableV2Signing = true
                 storeFile = file(stableStorePath)
                 storePassword = stableStorePassword
                 keyAlias = stableKeyAlias
