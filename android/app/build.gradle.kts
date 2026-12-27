@@ -25,16 +25,6 @@ android {
             buildConfigField("String", "UPDATE_METADATA", "\"activity-update.json\"")
             buildConfigField("String", "UPDATE_APK_URL", "\"https://github.com/seemsfunny21/applications/releases/download/latest/activity.apk\"")
         }
-        create("zelda") {
-            dimension = "app"
-            versionCode = 30
-            versionName = "3.0"
-            applicationId = "gr.seemsfunny.zelda"
-            manifestPlaceholders["appLabel"] = "Ζelda"
-            buildConfigField("boolean", "DIRECT_ZELDA", "true")
-            buildConfigField("String", "UPDATE_METADATA", "\"zelda-update.json\"")
-            buildConfigField("String", "UPDATE_APK_URL", "\"https://github.com/seemsfunny21/applications/releases/download/latest/zelda.apk\"")
-        }
     }
     buildFeatures { buildConfig = true }
     signingConfigs {
@@ -86,3 +76,9 @@ val copyDashboard by tasks.registering(Sync::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/activityDashboard"))
 tasks.named("preBuild").configure { dependsOn(copyDashboard) }
+
+// Ζelda is no longer a flavor of the Activity app: it is the standalone
+// :zelda module (gr.seemsfunny.zelda). These aliases keep the established
+// task names working for CI and release scripts, building the new module.
+tasks.register("assembleZeldaDebug") { dependsOn(":zelda:assembleDebug") }
+tasks.register("assembleZeldaRelease") { dependsOn(":zelda:assembleRelease") }
