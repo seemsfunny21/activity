@@ -319,6 +319,28 @@ class WebAppActivity : ComponentActivity() {
             if (!isMainFrame || sourceOrigin.host != TRUSTED_HOST) return@addWebMessageListener
             val data = message.data.orEmpty()
             when {
+                // Silent status check (e.g. settings tick after reopen):
+                // report the real Health Connect steps permission only.
+                // Never shows a prompt and never starts a sync.
+                data == "checkHealthPermission" -> {
+                    if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
+                        replyProxy.postMessage("healthPermissionDenied")
+                    } else {
+                        lifecycleScope.launch {
+                            val granted = runCatching {
+                                HealthConnectClient.getOrCreate(this@WebAppActivity)
+                                    .permissionController.getGrantedPermissions()
+                            }.getOrDefault(emptySet())
+                            replyProxy.postMessage(
+                                if (ZeldaHealthPermissions.steps in granted) {
+                                    "healthPermissionGranted"
+                                } else {
+                                    "healthPermissionDenied"
+                                }
+                            )
+                        }
+                    }
+                }
                 // Ρυθμίσεις → Βήματα: ask for whatever is still missing.
                 data == "openHealthConnectSettings" -> {
                     if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
