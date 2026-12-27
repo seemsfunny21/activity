@@ -8,7 +8,7 @@ only Zelda Traveler.
 - **Package:** `gr.seemsfunny.zelda` · **Label:** `Ζelda` (Greek Ζ) ·
   **versionCode 31 / versionName 4.0** (upgrades the published 30 / 3.0).
 - **Opens straight into** `https://seemsfunny21.github.io/zeldatraveler/`.
-- **Same signing key** as the previous zelda.apk (applications release
+- **Same signing key** as the previous zelda.apk (zeldatraveler release
   secrets), v1+v2 schemes, so it installs **over** the old Ζelda keeping
   WebView storage (account/progress), paired-device and player tokens,
   widgets, reminders and the encrypted local health history. Storage file
@@ -60,9 +60,11 @@ Plus `INTERNET` (game + step upload + update check), `POST_NOTIFICATIONS`
 
 ```sh
 gradle -p android :zelda:assembleRelease --no-daemon
+# Published by .github/workflows/zelda-apk.yml in seemsfunny21/zeldatraveler
+# to its "latest" release: zelda.apk + zelda.apk.sha256 + zelda-update.json
 # output: android/zelda/build/outputs/apk/release/zelda-release.apk
 ```
 
-Release signing comes from the applications repository secrets
+Release signing comes from the zeldatraveler repository secrets
 (`ANDROID_KEYSTORE_*`, exposed to Gradle as `ACTIVITY_KEYSTORE_*`).
 Without them the build is unsigned/debug-signed and must not be published.
