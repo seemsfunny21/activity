@@ -40,7 +40,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-// Self-update for Ζelda only: checks the applications "latest" release for
+// Self-update for Ζelda only: checks the zeldatraveler "latest" release for
 // zelda-update.json, downloads zelda.apk, and installs it only after
 // SHA-256, package, version and signing-certificate verification against
 // the installed app. Android still owns the final install confirmation.
@@ -48,10 +48,10 @@ import java.util.concurrent.TimeUnit
 internal object AppUpdater {
     const val ACTION_SHOW_UPDATE = "gr.seemsfunny.activitybridge.SHOW_UPDATE"
     private const val API =
-        "https://api.github.com/repos/seemsfunny21/applications/releases/tags/latest"
+        "https://api.github.com/repos/seemsfunny21/zeldatraveler/releases/tags/latest"
     private const val METADATA_NAME = "zelda-update.json"
     private const val APK_URL =
-        "https://github.com/seemsfunny21/applications/releases/download/latest/zelda.apk"
+        "https://github.com/seemsfunny21/zeldatraveler/releases/download/latest/zelda.apk"
     private const val APK_NAME = "activity-update.apk"
     private const val PREFS = "activity_app_updater"
     private const val LAST_CHECK = "last_check_ms"
