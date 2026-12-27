@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="activity_background">#0B1628</color>
+    <color name="activity_surface">#182B45</color>
+    <color name="activity_surface_pressed">#2356A5</color>
+    <color name="activity_border">#405875</color>
+    <color name="activity_text_primary">#E8F1FF</color>
+    <color name="activity_text_secondary">#B4C4DB</color>
+    <color name="activity_accent">#7DBAFF</color>
+    <color name="activity_ripple">#557DBAFF</color>
+</resources>

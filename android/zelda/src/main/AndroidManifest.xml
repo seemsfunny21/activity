@@ -1,0 +1,82 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Ζelda standalone app. Only relevant, non-sensitive Health Connect
+         reads are declared: movement, sleep and watch vitals that a walking
+         game / future health view can use. No GPS exercise routes, no
+         weight/body composition, no blood pressure/glucose/temperature,
+         no nutrition, no menstrual data, no write access at all. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.health.READ_STEPS"/>
+    <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
+    <uses-permission android:name="android.permission.health.READ_FLOORS_CLIMBED"/>
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED"/>
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_EXERCISE"/>
+    <uses-permission android:name="android.permission.health.READ_SLEEP"/>
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY"/>
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION"/>
+    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_VO2_MAX"/>
+    <uses-permission android:name="android.permission.health.READ_SPEED"/>
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
+    <queries><package android:name="com.google.android.apps.healthdata"/></queries>
+    <application android:label="Ζelda" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/ZeldaLaunchTheme" android:hardwareAccelerated="true">
+        <!-- Launcher: opens straight into the game. The component name is
+             kept from the previous zelda.apk so home-screen shortcuts,
+             widgets and pending intents keep working after the upgrade. -->
+        <activity android:name="gr.seemsfunny.activitybridge.WebAppActivity" android:exported="true" android:launchMode="singleTop" android:theme="@style/ZeldaLaunchTheme" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Deep links from the web game: device pairing and step sync.
+             No launcher UI lives here; Activity is a separate program. -->
+        <activity android:name="gr.seemsfunny.activitybridge.MainActivity" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="seemsfunnyactivity" android:host="zelda-connect"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="seemsfunnyactivity" android:host="steps"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="gr.seemsfunny.activitybridge.PrivacyActivity" android:exported="true">
+            <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
+        </activity>
+        <activity android:name="gr.seemsfunny.activitybridge.ZeldaWidgetConfigActivity" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <receiver android:name="gr.seemsfunny.activitybridge.ZeldaWidgetSmallProvider" android:exported="false" android:label="Zelda Traveler 1x4 βήματα">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_small_info"/>
+        </receiver>
+        <receiver android:name="gr.seemsfunny.activitybridge.ZeldaWidgetMediumProvider" android:exported="false" android:label="Zelda Traveler 2x4 μπόνους">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_info"/>
+        </receiver>
+        <receiver android:name="gr.seemsfunny.activitybridge.ZeldaWidgetLargeProvider" android:exported="false" android:label="Zelda Traveler 4x4 χάρτης">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_large_info"/>
+        </receiver>
+        <receiver android:name="gr.seemsfunny.activitybridge.ZeldaWidgetBattleProvider" android:exported="false" android:label="Zelda Traveler 4x4 μάχη/Χρονικό">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/zelda_widget_battle_info"/>
+        </receiver>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.provider" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
+        </provider>
+        <activity-alias android:name="gr.seemsfunny.activitybridge.ViewPermissionUsageActivity" android:exported="true" android:targetActivity="gr.seemsfunny.activitybridge.PrivacyActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
