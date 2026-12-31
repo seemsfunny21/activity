@@ -55,6 +55,7 @@ class WebAppActivity : ComponentActivity() {
     private var pendingStartUrl: String? = null
     private var healthReplyProxy: JavaScriptReplyProxy? = null
     private var firstOpenRequestInFlight = false
+    private var lastHealthSyncAt = 0L
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -177,6 +178,9 @@ class WebAppActivity : ComponentActivity() {
     // never blocks or disturbs the game.
     private fun syncHealthNow() {
         if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) return
+        val now = System.currentTimeMillis()
+        if (now - lastHealthSyncAt < 20_000) return
+        lastHealthSyncAt = now
         lifecycleScope.launch {
             runCatching {
                 val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
@@ -194,6 +198,13 @@ class WebAppActivity : ComponentActivity() {
                     }
                 }
                 ZeldaWidget.updateAll(this@WebAppActivity)
+                // Fresh totals are on the server: tell the game to re-read
+                // now instead of waiting for its 30s poll.
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "window.__ztNativeStepsSynced&&window.__ztNativeStepsSynced()", null
+                    )
+                }
             }
         }
     }
@@ -364,6 +375,12 @@ class WebAppActivity : ComponentActivity() {
                         }
                     }
                 }
+                data == "syncStepsNow" -> {
+                    // Web game resumed/became visible or saw stale totals:
+                    // upload Health Connect steps now (throttled above).
+                    syncHealthNow()
+                    replyProxy.postMessage("stepsSyncRequested")
+                }
                 data == "getDeviceToken" ->
                     replyProxy.postMessage(ZeldaCloud.deviceTokenForWeb(this))
                 data == "getSessionTokens" ->
@@ -488,6 +505,9 @@ class WebAppActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdater.installPending(this)
+        // Returning to the game must sync steps, not only a cold start:
+        // the background worker needs a separate permission grant.
+        syncHealthNow()
         if (::webView.isInitialized) {
             webView.onResume()
             webView.requestFocus()
