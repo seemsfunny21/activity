@@ -16,8 +16,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
@@ -51,17 +53,35 @@ class WebAppActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
+    private lateinit var gateOverlay: TextView
     private var widgetTarget: String = ""
     private var pendingStartUrl: String? = null
     private var healthReplyProxy: JavaScriptReplyProxy? = null
     private var firstOpenRequestInFlight = false
     private var lastHealthSyncAt = 0L
+    // Prompt priority: update / Health / pairing / notification decisions
+    // run one at a time, before and above the Chronicle. While any of
+    // them is active, nothing else may load, sync-repair, or bring this
+    // activity in front of an external permission/installer screen.
+    private var gameLoaded = false
+    private var healthPromptActive = false
+    private var notificationPromptActive = false
+    private var pendingSyncAfterGate = false
+    private var pendingHealthRequest = false
+    private var pendingPairingIntent: Intent? = null
+    private var pendingUpdateForceCheck = false
+    private var gateLoadFallback: Runnable? = null
+
+    private fun promptGateActive(): Boolean =
+        AppUpdater.isGateActive() || healthPromptActive || notificationPromptActive
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationPromptActive = false
             if (granted && ::webView.isInitialized) {
                 webView.evaluateJavascript("window.ZeldaWorldTravel?.syncNativeBattleReminders?.()", null)
             }
+            processQueuedAfterGate()
         }
 
     private val requestHealthPermissions = registerForActivityResult(
@@ -69,25 +89,27 @@ class WebAppActivity : ComponentActivity() {
     ) { granted ->
         val wasFirstOpen = firstOpenRequestInFlight
         firstOpenRequestInFlight = false
+        healthPromptActive = false
         if (wasFirstOpen) {
             getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE)
                 .edit().putBoolean("health_permission_asked", true).apply()
         }
         val reply = healthReplyProxy
         healthReplyProxy = null
-        // The game loads only after the permission answer, granted or not.
-        pendingStartUrl?.let { url ->
-            pendingStartUrl = null
-            if (::webView.isInitialized) webView.loadUrl(url)
-        }
         if (ZeldaHealthPermissions.steps in granted) {
             BackgroundSync.schedule(this)
             reply?.postMessage("healthPermissionGranted")
-            syncHealthNow()
         } else {
             reply?.postMessage("healthPermissionDenied")
         }
-        AppUpdater.checkOnLaunch(this)
+        // Strict order: Health decision first, then the update decision,
+        // and only then does the Chronicle load. Never in parallel.
+        if (pendingStartUrl != null && !gameLoaded) {
+            runUpdateGateThenLoad()
+        } else {
+            if (ZeldaHealthPermissions.steps in granted) syncHealthNow()
+            processQueuedAfterGate()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,29 +151,47 @@ class WebAppActivity : ComponentActivity() {
         configureWebView()
         installBridge()
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        webView.requestFocus()
-        setContentView(root)
-        root.requestApplyInsets()
+        // Opaque native cover while a startup decision is pending: the
+        // Chronicle neither shows nor takes taps behind the prompt.
+        gateOverlay = TextView(this).apply {
+            text = "Ζelda\nΈλεγχος αναβάθμισης…"
+            textSize = 20f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(226, 189, 112))
+            setBackgroundColor(Color.BLACK)
+            visibility = View.VISIBLE
+            isClickable = true
+            isFocusable = true
+        }
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(root, FrameLayout.LayoutParams(-1, -1))
+            addView(gateOverlay, FrameLayout.LayoutParams(-1, -1))
+        }
+        setContentView(frame)
+        frame.requestApplyInsets()
 
         BackgroundSync.scheduleIfEnabled(this)
         AppUpdater.schedule(this)
         startWithPermissionGate()
     }
 
-    // First-open gate: ask once, before any page load. Later openings load
-    // immediately whether the player granted or refused.
+    // Startup order, strictly one decision at a time:
+    //   1. Health Connect permission (first opening only)
+    //   2. Update prompt / install-permission / installer
+    //   3. Chronicle load
+    // Pairing repair, step sync and notification permission queue behind
+    // the gate, so none of them can cover an external prompt screen.
     private fun startWithPermissionGate() {
+        pendingStartUrl = ZELDA_URL
         val asked = getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE)
             .getBoolean("health_permission_asked", false)
         if (asked ||
             HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE
         ) {
-            webView.loadUrl(ZELDA_URL)
-            AppUpdater.checkOnLaunch(this)
-            syncHealthNow()
+            runUpdateGateThenLoad()
             return
         }
-        pendingStartUrl = ZELDA_URL
         lifecycleScope.launch {
             val granted = runCatching {
                 HealthConnectClient.getOrCreate(this@WebAppActivity)
@@ -161,13 +201,102 @@ class WebAppActivity : ComponentActivity() {
             if (missing.isEmpty()) {
                 getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE)
                     .edit().putBoolean("health_permission_asked", true).apply()
-                pendingStartUrl = null
-                webView.loadUrl(ZELDA_URL)
                 BackgroundSync.schedule(this@WebAppActivity)
-                AppUpdater.checkOnLaunch(this@WebAppActivity)
-                syncHealthNow()
+                runUpdateGateThenLoad()
             } else {
                 firstOpenRequestInFlight = true
+                healthPromptActive = true
+                requestHealthPermissions.launch(missing)
+            }
+        }
+    }
+
+    private fun runUpdateGateThenLoad() {
+        if (gameLoaded) {
+            processQueuedAfterGate()
+            return
+        }
+        if (::gateOverlay.isInitialized) gateOverlay.visibility = View.VISIBLE
+        // Bounded wait: a slow/offline update check must not hang the
+        // opening forever. After the fallback the game may load, but a
+        // late prompt still stays modal and pairing/sync stay queued
+        // behind it until the player decides.
+        val fallback = Runnable {
+            if (!gameLoaded) loadPendingGame()
+        }
+        gateLoadFallback = fallback
+        gateOverlay.postDelayed(fallback, 8_000)
+        AppUpdater.checkOnLaunch(this) {
+            gateOverlay.removeCallbacks(fallback)
+            loadPendingGame()
+            processQueuedAfterGate()
+        }
+    }
+
+    private fun loadPendingGame() {
+        if (gameLoaded || !::webView.isInitialized || isFinishing || isDestroyed) return
+        gameLoaded = true
+        val url = pendingStartUrl ?: ZELDA_URL
+        pendingStartUrl = null
+        if (::gateOverlay.isInitialized) gateOverlay.visibility = View.GONE
+        pendingSyncAfterGate = true
+        webView.loadUrl(url)
+        webView.requestFocus()
+    }
+
+    // Runs only when no prompt decision is active. Order: queued pairing
+    // intent, queued Health request, forced update check, step sync,
+    // widget target, notification permission.
+    private fun processQueuedAfterGate() {
+        if (promptGateActive() || isFinishing || isDestroyed) return
+        if (!gameLoaded) {
+            loadPendingGame()
+            return
+        }
+        pendingPairingIntent?.let { queued ->
+            pendingPairingIntent = null
+            runCatching { startActivity(queued) }
+            return
+        }
+        if (pendingHealthRequest) {
+            pendingHealthRequest = false
+            launchHealthPermissionRequest()
+            return
+        }
+        if (pendingUpdateForceCheck) {
+            pendingUpdateForceCheck = false
+            AppUpdater.checkOnLaunch(this, force = true) { processQueuedAfterGate() }
+            return
+        }
+        if (pendingSyncAfterGate) {
+            pendingSyncAfterGate = false
+            syncHealthNow(force = true)
+        }
+        if (::webView.isInitialized) openWidgetTarget(webView)
+        requestBattleNotificationsIfNeeded()
+    }
+
+    private fun launchHealthPermissionRequest() {
+        if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
+            healthReplyProxy?.postMessage("healthPermissionDenied")
+            healthReplyProxy = null
+            processQueuedAfterGate()
+            return
+        }
+        lifecycleScope.launch {
+            val granted = runCatching {
+                HealthConnectClient.getOrCreate(this@WebAppActivity)
+                    .permissionController.getGrantedPermissions()
+            }.getOrDefault(emptySet())
+            val missing = ZeldaHealthPermissions.all - granted
+            if (missing.isEmpty()) {
+                BackgroundSync.schedule(this@WebAppActivity)
+                healthReplyProxy?.postMessage("healthPermissionGranted")
+                healthReplyProxy = null
+                syncHealthNow()
+                processQueuedAfterGate()
+            } else {
+                healthPromptActive = true
                 requestHealthPermissions.launch(missing)
             }
         }
@@ -177,6 +306,12 @@ class WebAppActivity : ComponentActivity() {
     // the encrypted local history (sleep, vitals, distance...). Failure
     // never blocks or disturbs the game.
     private fun syncHealthNow(force: Boolean = false) {
+        if (promptGateActive()) {
+            // Sync repair can trigger the pairing intent; it must never
+            // run while an update/Health decision owns the screen.
+            pendingSyncAfterGate = true
+            return
+        }
         if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
             notifyStepsSyncResult(false, "unavailable", 0); return
         }
@@ -286,7 +421,12 @@ class WebAppActivity : ComponentActivity() {
                 detail: android.webkit.RenderProcessGoneDetail
             ): Boolean {
                 progress.visibility = View.VISIBLE
-                view.loadUrl(ZELDA_URL)
+                if (promptGateActive()) {
+                    gameLoaded = false
+                    pendingStartUrl = ZELDA_URL
+                } else {
+                    view.loadUrl(ZELDA_URL)
+                }
                 return true
             }
 
@@ -296,6 +436,24 @@ class WebAppActivity : ComponentActivity() {
             ): Boolean {
                 val uri = request.url
                 if (uri.scheme == "intent") {
+                    if (promptGateActive()) {
+                        // Pairing repair must not raise this activity over
+                        // the external allow/installer screen.
+                        runCatching {
+                            val queued = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                            val target = queued.data
+                            if (target?.scheme == "seemsfunnyactivity" &&
+                                target.host in setOf("zelda-connect", "steps")
+                            ) {
+                                queued.setPackage(packageName)
+                                queued.addFlags(
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                )
+                                pendingPairingIntent = queued
+                            }
+                        }
+                        return true
+                    }
                     runCatching {
                         val nativeIntent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                         val target = nativeIntent.data
@@ -314,12 +472,13 @@ class WebAppActivity : ComponentActivity() {
                     return true
                 }
                 if (uri.scheme == "seemsfunnyactivity") {
-                    runCatching {
-                        startActivity(
-                            Intent(Intent.ACTION_VIEW, uri)
-                                .setPackage(packageName)
-                                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        )
+                    val pairing = Intent(Intent.ACTION_VIEW, uri)
+                        .setPackage(packageName)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    if (promptGateActive()) {
+                        pendingPairingIntent = pairing
+                    } else {
+                        runCatching { startActivity(pairing) }
                     }
                     return true
                 }
@@ -369,25 +528,11 @@ class WebAppActivity : ComponentActivity() {
                 }
                 // Ρυθμίσεις → Βήματα: ask for whatever is still missing.
                 data == "openHealthConnectSettings" -> {
-                    if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
-                        replyProxy.postMessage("healthPermissionDenied")
+                    healthReplyProxy = replyProxy
+                    if (promptGateActive()) {
+                        pendingHealthRequest = true
                     } else {
-                        healthReplyProxy = replyProxy
-                        lifecycleScope.launch {
-                            val granted = runCatching {
-                                HealthConnectClient.getOrCreate(this@WebAppActivity)
-                                    .permissionController.getGrantedPermissions()
-                            }.getOrDefault(emptySet())
-                            val missing = ZeldaHealthPermissions.all - granted
-                            if (missing.isEmpty()) {
-                                healthReplyProxy = null
-                                BackgroundSync.schedule(this@WebAppActivity)
-                                replyProxy.postMessage("healthPermissionGranted")
-                                syncHealthNow()
-                            } else {
-                                requestHealthPermissions.launch(missing)
-                            }
-                        }
+                        launchHealthPermissionRequest()
                     }
                 }
                 data == "syncStepsNow" -> {
@@ -475,6 +620,7 @@ class WebAppActivity : ComponentActivity() {
     }
 
     private fun requestBattleNotificationsIfNeeded() {
+        if (promptGateActive() || !gameLoaded) return
         if (Build.VERSION.SDK_INT < 33) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
@@ -482,6 +628,7 @@ class WebAppActivity : ComponentActivity() {
         val prefs = getSharedPreferences("zelda-battle-notifications", MODE_PRIVATE)
         if (prefs.getBoolean("permission_asked", false)) return
         prefs.edit().putBoolean("permission_asked", true).apply()
+        notificationPromptActive = true
         requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -489,13 +636,18 @@ class WebAppActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == AppUpdater.ACTION_SHOW_UPDATE) {
-            AppUpdater.checkOnLaunch(this, force = true)
+            if (promptGateActive()) {
+                pendingUpdateForceCheck = true
+            } else {
+                AppUpdater.checkOnLaunch(this, force = true) { processQueuedAfterGate() }
+            }
         }
         widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
-        if (::webView.isInitialized) openWidgetTarget(webView)
+        if (::webView.isInitialized && !promptGateActive()) openWidgetTarget(webView)
     }
 
     private fun openWidgetTarget(view: WebView) {
+        if (promptGateActive() || !gameLoaded) return
         val target = widgetTarget
         if (target.isBlank()) return
         widgetTarget = ""
@@ -513,23 +665,25 @@ class WebAppActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        AppUpdater.onHostPause()
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        AppUpdater.installPending(this)
-        // Every return to the app is an opening: offer a newer Ζelda
-        // version here too, not only on cold start.
-        AppUpdater.checkOnLaunch(this)
-        // Returning to the game must sync steps, not only a cold start:
-        // the background worker needs a separate permission grant.
-        syncHealthNow()
-        if (::webView.isInitialized) {
-            webView.onResume()
-            webView.requestFocus()
-        }
+        // Return from the external allow/installer screen is handled
+        // first and alone: no second check, sync, pairing or focus may
+        // race the player's decision in the same resume.
+        val externalHandled = AppUpdater.onHostResume(this)
+        if (::webView.isInitialized) webView.onResume()
+        if (externalHandled || promptGateActive()) return
+        if (!gameLoaded) return
+        // Every return is an opening: offer the update first, sync steps
+        // only after that decision resolves.
+        pendingSyncAfterGate = true
+        AppUpdater.checkOnLaunch(this) { processQueuedAfterGate() }
+        if (::webView.isInitialized) webView.requestFocus()
     }
 
     private fun showLoadError(view: WebView) {
@@ -554,6 +708,7 @@ class WebAppActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        gateLoadFallback?.let { if (::gateOverlay.isInitialized) gateOverlay.removeCallbacks(it) }
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.webChromeClient = null

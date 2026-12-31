@@ -65,9 +65,36 @@ internal object AppUpdater {
     // next real opening still prompts. In-memory only, so a cold start
     // always prompts when a newer version exists.
     private const val PROMPT_COOLDOWN_MS = 60_000L
-    @Volatile private var checkInFlight = false
+    // Single prompt gate: exactly one update decision owns the screen at
+    // a time. While it is active the host must not load/raise the
+    // Chronicle, start Health/pairing/notification prompts, or bring
+    // itself in front of the external "allow from this source" Settings
+    // screen or the installer. Queued work runs only after the player
+    // has decided (Αναβάθμιση through install, or Αργότερα).
+    enum class GateState { IDLE, CHECKING, PROMPT, DOWNLOADING, EXTERNAL_PERMISSION, INSTALLER, ERROR_PROMPT }
+    @Volatile private var gateState = GateState.IDLE
+    private var activeDialog: AlertDialog? = null
+    private val pendingResolved = mutableListOf<() -> Unit>()
+    @Volatile private var externalPaused = false
     @Volatile private var lastPromptVersion = 0L
     @Volatile private var lastPromptAtMs = 0L
+
+    fun isGateActive(): Boolean = gateState != GateState.IDLE
+    fun isExternalActive(): Boolean =
+        gateState == GateState.EXTERNAL_PERMISSION || gateState == GateState.INSTALLER
+
+    private fun resolveGate() {
+        gateState = GateState.IDLE
+        externalPaused = false
+        activeDialog = null
+        val callbacks = pendingResolved.toList()
+        pendingResolved.clear()
+        callbacks.forEach { runCatching { it() } }
+    }
+
+    private fun queueResolved(onResolved: (() -> Unit)?) {
+        if (onResolved != null) pendingResolved.add(onResolved)
+    }
     private const val CHANNEL_ID = "activity_updates"
     private const val NOTIFICATION_ID = 2101
     private const val UNIQUE_WORK = "activity-update-check"
@@ -97,43 +124,69 @@ internal object AppUpdater {
     // download starts only after they tap «Αναβάθμιση». Dismissing it
     // asks again on the next opening (60s cooldown only stops the
     // installer-return resume from nagging immediately).
-    fun checkOnLaunch(activity: ComponentActivity, force: Boolean = false) {
-        if (checkInFlight) return
-        checkInFlight = true
+    fun checkOnLaunch(
+        activity: ComponentActivity,
+        force: Boolean = false,
+        onResolved: (() -> Unit)? = null
+    ) {
+        // A prompt/download/external screen already owns the decision:
+        // queue behind it instead of stacking a second dialog or letting
+        // a resume check race the player's tap.
+        if (isGateActive()) {
+            queueResolved(onResolved)
+            return
+        }
+        gateState = GateState.CHECKING
+        queueResolved(onResolved)
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         activity.lifecycleScope.launch {
-            try {
-                val update = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val info = fetchUpdateInfo()
-                        prefs.edit().putLong(LAST_CHECK, System.currentTimeMillis()).apply()
-                        info
-                    }.getOrNull()
-                } ?: return@launch
-                if (update.versionCode <= installedVersionCode(activity)) return@launch
-                if (activity.isFinishing || activity.isDestroyed) return@launch
-                val now = System.currentTimeMillis()
-                if (!force && lastPromptVersion == update.versionCode &&
-                    now - lastPromptAtMs < PROMPT_COOLDOWN_MS
-                ) return@launch
-                lastPromptVersion = update.versionCode
-                lastPromptAtMs = now
-                AlertDialog.Builder(activity)
-                    .setTitle("Νέα έκδοση Ζelda ${update.versionName}")
-                    .setMessage(
-                        "Υπάρχει νεότερη έκδοση της εφαρμογής Ζelda. " +
-                            "Πάτα Αναβάθμιση για λήψη και εγκατάσταση."
-                    )
-                    .setPositiveButton("Αναβάθμιση") { _, _ ->
-                        if (!activity.isFinishing && !activity.isDestroyed) {
-                            activity.lifecycleScope.launch { downloadAndInstall(activity) }
-                        }
-                    }
-                    .setNegativeButton("Αργότερα", null)
-                    .show()
-            } finally {
-                checkInFlight = false
+            val update = withContext(Dispatchers.IO) {
+                runCatching {
+                    val info = fetchUpdateInfo()
+                    prefs.edit().putLong(LAST_CHECK, System.currentTimeMillis()).apply()
+                    info
+                }.getOrNull()
             }
+            if (update == null || update.versionCode <= installedVersionCode(activity) ||
+                activity.isFinishing || activity.isDestroyed
+            ) {
+                resolveGate()
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            if (!force && lastPromptVersion == update.versionCode &&
+                now - lastPromptAtMs < PROMPT_COOLDOWN_MS
+            ) {
+                resolveGate()
+                return@launch
+            }
+            lastPromptVersion = update.versionCode
+            lastPromptAtMs = now
+            gateState = GateState.PROMPT
+            activeDialog = AlertDialog.Builder(activity)
+                .setTitle("Νέα έκδοση Ζelda ${update.versionName}")
+                .setMessage(
+                    "Υπάρχει νεότερη έκδοση της εφαρμογής Ζelda. " +
+                        "Πάτα Αναβάθμιση για λήψη και εγκατάσταση, ή Αργότερα για να συνεχίσεις στο παιχνίδι."
+                )
+                .setCancelable(false)
+                .setPositiveButton("Αναβάθμιση") { _, _ ->
+                    activeDialog = null
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        gateState = GateState.DOWNLOADING
+                        activeDialog = AlertDialog.Builder(activity)
+                            .setTitle("Αναβάθμιση Ζelda")
+                            .setMessage("Λήψη και έλεγχος της νέας έκδοσης…")
+                            .setCancelable(false)
+                            .show()
+                        activity.lifecycleScope.launch { downloadAndInstall(activity) }
+                    } else {
+                        resolveGate()
+                    }
+                }
+                .setNegativeButton("Αργότερα") { _, _ -> resolveGate() }
+                .show()
+            activeDialog?.setCanceledOnTouchOutside(false)
         }
     }
 
@@ -217,8 +270,8 @@ internal object AppUpdater {
 
     private fun getJson(url: String): JSONObject {
         val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 20_000
+        connection.connectTimeout = 6_000
+        connection.readTimeout = 8_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         connection.setRequestProperty("Cache-Control", "no-cache, no-store")
@@ -338,7 +391,13 @@ internal object AppUpdater {
                 var downloaded: File? = null
                 try {
                     val update = fetchUpdateInfo()
-                    if (update.versionCode <= installedVersionCode(activity)) return@withContext
+                    if (update.versionCode <= installedVersionCode(activity)) {
+                        withContext(Dispatchers.Main) {
+                            activeDialog?.dismiss()
+                            resolveGate()
+                        }
+                        return@withContext
+                    }
                     downloaded = downloadVerified(activity, manager, update, attempt)
                     val destination = apkFile(activity)
                     if (destination.exists() && !destination.delete()) {
@@ -354,8 +413,18 @@ internal object AppUpdater {
                     }
                     verifyArchive(activity, destination, update)
                     withContext(Dispatchers.Main) {
-                        if (activity.isFinishing || activity.isDestroyed) return@withContext
+                        activeDialog?.dismiss()
+                        activeDialog = null
+                        if (activity.isFinishing || activity.isDestroyed) {
+                            resolveGate()
+                            return@withContext
+                        }
                         if (!activity.packageManager.canRequestPackageInstalls()) {
+                            // External "allow from this source" screen owns
+                            // the decision now; the gate stays active until
+                            // the player returns, so nothing may cover it.
+                            gateState = GateState.EXTERNAL_PERMISSION
+                            externalPaused = false
                             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                 .putBoolean(PENDING, true)
                                 .putString(PENDING_SHA256, update.sha256)
@@ -383,22 +452,126 @@ internal object AppUpdater {
                 }
             }
             withContext(Dispatchers.Main) {
+                activeDialog?.dismiss()
+                activeDialog = null
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    AlertDialog.Builder(activity)
+                    gateState = GateState.ERROR_PROMPT
+                    activeDialog = AlertDialog.Builder(activity)
                         .setTitle("Δεν ολοκληρώθηκε η αναβάθμιση")
                         .setMessage(
                             "Δεν εγκαταστάθηκε μη επαληθευμένο αρχείο. " +
                                 (lastError?.message ?: "Δοκίμασε ξανά αργότερα.")
                         )
-                        .setPositiveButton("OK", null)
+                        .setCancelable(false)
+                        .setPositiveButton("OK") { _, _ -> resolveGate() }
                         .show()
+                    activeDialog?.setCanceledOnTouchOutside(false)
+                } else {
+                    resolveGate()
                 }
             }
         }
 
+    // Called on every host resume. Returns true when an external update
+    // decision (install-permission Settings or installer) was pending and
+    // this resume is the player's return from it, so the host must not
+    // start another check/sync/prompt in the same resume.
+    fun onHostPause() {
+        if (isExternalActive()) externalPaused = true
+    }
+
+    fun onHostResume(activity: ComponentActivity): Boolean {
+        when (gateState) {
+            GateState.INSTALLER -> {
+                if (!externalPaused) {
+                    // Download finished while backgrounded and the
+                    // installer launch was blocked: show it now instead
+                    // of treating this resume as a cancelled install.
+                    val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    if (prefs.getBoolean(PENDING, false)) installPending(activity)
+                    else launchInstaller(activity)
+                    return true
+                }
+                // Back from the installer (installed or cancelled): the
+                // decision is finished, queued work may run now.
+                clearPending(activity)
+                resolveGate()
+                return true
+            }
+            GateState.EXTERNAL_PERMISSION -> {
+                if (activity.packageManager.canRequestPackageInstalls()) {
+                    installPending(activity)
+                } else {
+                    showInstallPermissionPrompt(activity)
+                }
+                return true
+            }
+            GateState.CHECKING, GateState.PROMPT, GateState.DOWNLOADING,
+            GateState.ERROR_PROMPT -> return true
+            GateState.IDLE -> Unit
+        }
+        // Cold start after process death inside Settings/installer: a
+        // verified pending APK still gets its decision, never silence.
+        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(PENDING, false)) return false
+        if (activity.packageManager.canRequestPackageInstalls()) {
+            gateState = GateState.INSTALLER
+            installPending(activity)
+        } else {
+            gateState = GateState.EXTERNAL_PERMISSION
+            showInstallPermissionPrompt(activity)
+        }
+        return true
+    }
+
+    private fun clearPending(activity: ComponentActivity) {
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(PENDING).remove(PENDING_SHA256).remove(PENDING_VERSION).apply()
+    }
+
+    private fun showInstallPermissionPrompt(activity: ComponentActivity) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            resolveGate()
+            return
+        }
+        // The player came back without allowing installs. Keep the
+        // decision on screen instead of dropping into the Chronicle:
+        // retry the exact Settings toggle, or explicitly postpone.
+        gateState = GateState.PROMPT
+        activeDialog?.dismiss()
+        activeDialog = AlertDialog.Builder(activity)
+            .setTitle("Άδεια εγκατάστασης Ζelda")
+            .setMessage(
+                "Για να εγκατασταθεί η αναβάθμιση, άνοιξε την άδεια και ενεργοποίησε " +
+                    "το «Allow from this source» για τη Ζelda. Η οθόνη θα μείνει εκεί " +
+                    "μέχρι να επιστρέψεις."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Άνοιγμα άδειας") { _, _ ->
+                activeDialog = null
+                gateState = GateState.EXTERNAL_PERMISSION
+                externalPaused = false
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${activity.packageName}")
+                    )
+                )
+            }
+            .setNegativeButton("Αργότερα") { _, _ ->
+                lastPromptAtMs = System.currentTimeMillis()
+                resolveGate()
+            }
+            .show()
+        activeDialog?.setCanceledOnTouchOutside(false)
+    }
+
     fun installPending(activity: ComponentActivity) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(PENDING, false)) return
+        if (!prefs.getBoolean(PENDING, false)) {
+            if (isExternalActive()) resolveGate()
+            return
+        }
         if (!activity.packageManager.canRequestPackageInstalls()) return
         val file = apkFile(activity)
         val expected = prefs.getString(PENDING_SHA256, null)
@@ -411,9 +584,10 @@ internal object AppUpdater {
                         true
                     }
             }.getOrDefault(false)
-        prefs.edit().remove(PENDING).remove(PENDING_SHA256).remove(PENDING_VERSION).apply()
         if (!valid) {
+            clearPending(activity)
             file.delete()
+            if (isGateActive()) resolveGate()
             return
         }
         launchInstaller(activity)
@@ -421,7 +595,12 @@ internal object AppUpdater {
 
     private fun launchInstaller(context: Context) {
         val file = apkFile(context)
-        if (!file.isFile) return
+        if (!file.isFile) {
+            if (isGateActive()) resolveGate()
+            return
+        }
+        gateState = GateState.INSTALLER
+        externalPaused = false
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         context.startActivity(Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

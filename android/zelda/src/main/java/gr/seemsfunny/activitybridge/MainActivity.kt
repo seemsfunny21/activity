@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,10 +23,14 @@ import kotlinx.coroutines.withContext
 // Component name kept from the previous zelda.apk for link compatibility.
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
+    private var healthPromptActive = false
+    private var pendingOpenGame = false
+    private var openGameRunnable: Runnable? = null
 
     private val requestHealthPermissions = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
+        healthPromptActive = false
         if (ZeldaHealthPermissions.steps in granted) {
             BackgroundSync.schedule(this)
             syncThenOpenGame()
@@ -127,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 syncThenOpenGame()
             } else {
                 status.text = "Χρειάζεται άδεια Health Connect. Άνοιγμα δικαιωμάτων..."
+                healthPromptActive = true
                 requestHealthPermissions.launch(missing)
             }
         }
@@ -167,10 +173,47 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openGameDelayed() {
-        status.postDelayed({ if (!isFinishing && !isDestroyed) openGame() }, 900)
+        openGameRunnable?.let { status.removeCallbacks(it) }
+        val runnable = Runnable {
+            // Never raise the Chronicle over an external prompt screen
+            // (allow-from-this-source / installer / Health): if this
+            // activity is not in front, or a prompt decision is active,
+            // wait until the player returns and decides.
+            if (isFinishing || isDestroyed) return@Runnable
+            if (healthPromptActive || AppUpdater.isGateActive() ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                pendingOpenGame = true
+                return@Runnable
+            }
+            openGame()
+        }
+        openGameRunnable = runnable
+        status.postDelayed(runnable, 900)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingOpenGame && !healthPromptActive && !AppUpdater.isGateActive()) {
+            pendingOpenGame = false
+            openGame()
+        }
+    }
+
+    override fun onPause() {
+        openGameRunnable?.let {
+            status.removeCallbacks(it)
+            if (!isFinishing) pendingOpenGame = true
+        }
+        openGameRunnable = null
+        super.onPause()
     }
 
     private fun openGame() {
+        if (healthPromptActive || AppUpdater.isGateActive()) {
+            pendingOpenGame = true
+            return
+        }
         startActivity(
             Intent(this, WebAppActivity::class.java)
                 .putExtra(WebAppActivity.EXTRA_APP, WebAppActivity.APP_ZELDA)
