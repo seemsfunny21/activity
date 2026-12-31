@@ -19,8 +19,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Previous published zelda.apk was versionCode 30 / 3.0; 31 upgrades it.
-        versionCode = 31
-        versionName = "4.0"
+        versionCode = 32
+        versionName = "4.1"
     }
     signingConfigs {
         if (!stableStorePath.isNullOrBlank() &&
