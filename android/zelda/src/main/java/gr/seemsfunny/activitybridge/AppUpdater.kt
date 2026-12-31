@@ -59,8 +59,15 @@ internal object AppUpdater {
     private const val PENDING = "pending_install"
     private const val PENDING_SHA256 = "pending_sha256"
     private const val PENDING_VERSION = "pending_version"
-    private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val MAX_DOWNLOAD_ATTEMPTS = 2
+    // After the player dismisses the prompt (or cancels the installer),
+    // returning to the app seconds later must not nag again at once; the
+    // next real opening still prompts. In-memory only, so a cold start
+    // always prompts when a newer version exists.
+    private const val PROMPT_COOLDOWN_MS = 60_000L
+    @Volatile private var checkInFlight = false
+    @Volatile private var lastPromptVersion = 0L
+    @Volatile private var lastPromptAtMs = 0L
     private const val CHANNEL_ID = "activity_updates"
     private const val NOTIFICATION_ID = 2101
     private const val UNIQUE_WORK = "activity-update-check"
@@ -83,24 +90,49 @@ internal object AppUpdater {
         )
     }
 
-    // Per-launch check (throttled to 6h unless forced by a notification tap).
-    // A newer verified release downloads automatically; the player only
-    // confirms the Android install prompt.
+    // Check on EVERY opening (cold start and every return to the app):
+    // no time throttle, so a release published minutes ago is offered at
+    // once instead of being hidden by an earlier check. When a newer
+    // version exists the player sees a prompt first; the verified
+    // download starts only after they tap «Αναβάθμιση». Dismissing it
+    // asks again on the next opening (60s cooldown only stops the
+    // installer-return resume from nagging immediately).
     fun checkOnLaunch(activity: ComponentActivity, force: Boolean = false) {
+        if (checkInFlight) return
+        checkInFlight = true
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (!force && now - prefs.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL_MS) return
         activity.lifecycleScope.launch {
-            val update = withContext(Dispatchers.IO) {
-                runCatching {
-                    val info = fetchUpdateInfo()
-                    prefs.edit().putLong(LAST_CHECK, now).apply()
-                    info
-                }.getOrNull()
-            } ?: return@launch
-            if (update.versionCode <= installedVersionCode(activity)) return@launch
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                downloadAndInstall(activity)
+            try {
+                val update = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val info = fetchUpdateInfo()
+                        prefs.edit().putLong(LAST_CHECK, System.currentTimeMillis()).apply()
+                        info
+                    }.getOrNull()
+                } ?: return@launch
+                if (update.versionCode <= installedVersionCode(activity)) return@launch
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                val now = System.currentTimeMillis()
+                if (!force && lastPromptVersion == update.versionCode &&
+                    now - lastPromptAtMs < PROMPT_COOLDOWN_MS
+                ) return@launch
+                lastPromptVersion = update.versionCode
+                lastPromptAtMs = now
+                AlertDialog.Builder(activity)
+                    .setTitle("Νέα έκδοση Ζelda ${update.versionName}")
+                    .setMessage(
+                        "Υπάρχει νεότερη έκδοση της εφαρμογής Ζelda. " +
+                            "Πάτα Αναβάθμιση για λήψη και εγκατάσταση."
+                    )
+                    .setPositiveButton("Αναβάθμιση") { _, _ ->
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            activity.lifecycleScope.launch { downloadAndInstall(activity) }
+                        }
+                    }
+                    .setNegativeButton("Αργότερα", null)
+                    .show()
+            } finally {
+                checkInFlight = false
             }
         }
     }

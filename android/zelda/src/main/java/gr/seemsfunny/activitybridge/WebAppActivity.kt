@@ -505,6 +505,9 @@ class WebAppActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdater.installPending(this)
+        // Every return to the app is an opening: offer a newer Ζelda
+        // version here too, not only on cold start.
+        AppUpdater.checkOnLaunch(this)
         // Returning to the game must sync steps, not only a cold start:
         // the background worker needs a separate permission grant.
         syncHealthNow()
