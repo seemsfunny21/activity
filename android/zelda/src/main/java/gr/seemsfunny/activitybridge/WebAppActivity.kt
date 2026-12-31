@@ -176,36 +176,51 @@ class WebAppActivity : ComponentActivity() {
     // Best-effort: upload daily step totals (only when paired) and refresh
     // the encrypted local history (sleep, vitals, distance...). Failure
     // never blocks or disturbs the game.
-    private fun syncHealthNow() {
-        if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) return
+    private fun syncHealthNow(force: Boolean = false) {
+        if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
+            notifyStepsSyncResult(false, "unavailable", 0); return
+        }
         val now = System.currentTimeMillis()
-        if (now - lastHealthSyncAt < 20_000) return
+        if (!force && now - lastHealthSyncAt < 20_000) return
         lastHealthSyncAt = now
         lifecycleScope.launch {
-            runCatching {
+            try {
                 val client = HealthConnectClient.getOrCreate(this@WebAppActivity)
                 val granted = client.permissionController.getGrantedPermissions()
-                if (ZeldaHealthPermissions.steps !in granted) return@runCatching
+                if (ZeldaHealthPermissions.steps !in granted) {
+                    notifyStepsSyncResult(false, "permission", 0); return@launch
+                }
+                if (!ZeldaCloud.hasDeviceToken(this@WebAppActivity)) {
+                    notifyStepsSyncResult(false, "unpaired", 0); return@launch
+                }
+                var saved = 0
                 HealthSyncCoordinator.run {
                     withContext(Dispatchers.IO) {
                         val daily = HealthReader.dailySteps(client, 7)
-                        if (ZeldaCloud.hasDeviceToken(this@WebAppActivity)) {
-                            runCatching { ZeldaCloud.syncDailySteps(this@WebAppActivity, daily) }
-                        }
+                        saved = ZeldaCloud.syncDailySteps(this@WebAppActivity, daily)
                         val generation = PrivateStore.generation(this@WebAppActivity)
                         val incoming = HealthReader.collect(client, 7, daily)
                         PrivateStore.merge(this@WebAppActivity, incoming, generation)
                     }
                 }
                 ZeldaWidget.updateAll(this@WebAppActivity)
-                // Fresh totals are on the server: tell the game to re-read
-                // now instead of waiting for its 30s poll.
-                if (::webView.isInitialized) {
-                    webView.evaluateJavascript(
-                        "window.__ztNativeStepsSynced&&window.__ztNativeStepsSynced()", null
-                    )
-                }
+                notifyStepsSyncResult(true, "ok", saved)
+            } catch (e: SecurityException) {
+                ZeldaCloud.clearDeviceToken(this@WebAppActivity)
+                notifyStepsSyncResult(false, "pairing_expired", 0)
+            } catch (_: Exception) {
+                notifyStepsSyncResult(false, "error", 0)
             }
+        }
+    }
+
+    private fun notifyStepsSyncResult(ok: Boolean, reason: String, saved: Int) {
+        if (!::webView.isInitialized) return
+        val payload = JSONObject().put("ok", ok).put("reason", reason).put("saved", saved)
+        webView.post {
+            webView.evaluateJavascript(
+                "window.__ztNativeStepsSyncResult&&window.__ztNativeStepsSyncResult($payload)", null
+            )
         }
     }
 
@@ -378,7 +393,7 @@ class WebAppActivity : ComponentActivity() {
                 data == "syncStepsNow" -> {
                     // Web game resumed/became visible or saw stale totals:
                     // upload Health Connect steps now (throttled above).
-                    syncHealthNow()
+                    syncHealthNow(force = true)
                     replyProxy.postMessage("stepsSyncRequested")
                 }
                 data == "getDeviceToken" ->
