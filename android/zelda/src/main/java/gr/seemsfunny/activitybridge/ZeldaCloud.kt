@@ -89,6 +89,11 @@ object ZeldaCloud {
         save(context, PLAYER_TOKEN, token)
     }
 
+    fun clearDeviceToken(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(DEVICE_TOKEN).commit()
+    }
+
     fun clearPlayerToken(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(PLAYER_TOKEN).commit()
@@ -115,12 +120,9 @@ object ZeldaCloud {
     fun syncDailySteps(context: Context, daily: JSONArray): Int {
         val token = read(context, DEVICE_TOKEN)
             ?: throw IllegalStateException("Δεν έχει συνδεθεί λογαριασμός Zelda.")
-        val total = (0 until daily.length()).sumOf { daily.optJSONObject(it)?.optLong("steps") ?: 0L }
-        if (daily.length() == 0 || total <= 0L) {
-            throw IllegalStateException(
-                "Δεν βρέθηκαν βήματα στο Health Connect. Συγχρόνισε τις πηγές σου και δοκίμασε ξανά."
-            )
-        }
+        // Upload zero totals too: the server keeps the monotonic maximum and
+        // refreshes synced_at, proving Health Connect was actually read.
+        if (daily.length() == 0) throw IllegalStateException("Δεν διαβάστηκαν ημέρες βημάτων.")
         return request(
             JSONObject().put("action", "zeldaDeviceSync").put("days", daily),
             token = token

@@ -559,6 +559,7 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) :
         } catch (e: IOException) {
             if (runAttemptCount < 5) Result.retry() else Result.failure()
         } catch (e: SecurityException) {
+            ZeldaCloud.clearDeviceToken(context)
             // Missing background permission or expired pairing: needs the
             // player, retrying in the background cannot fix it.
             Result.success()
