@@ -94,7 +94,7 @@ const zWidget = read(zBase + 'ZeldaWidget.kt');
 const settings = read('android/settings.gradle.kts');
 
 check('zelda is a separate module beside activity', settings.includes('include(":app")') && settings.includes('include(":zelda")'));
-check('zelda package label version upgrade over 4.5', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 37') && zGradle.includes('versionName = "4.6"') && zManifest.includes('android:label="Ζelda"'));
+check('zelda package label version upgrade over 4.6', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 38') && zGradle.includes('versionName = "4.7"') && zManifest.includes('android:label="Ζelda"'));
 check('zelda release non-debuggable v1 v2 signing', zGradle.includes('isDebuggable = false') && zGradle.includes('enableV1Signing = true') && zGradle.includes('enableV2Signing = true'));
 check('activity version stays 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
@@ -135,4 +135,6 @@ check('daily aggregate per-day fallback keeps other days', zHealth.includes('agg
 check('optional health reads isolated', (zHealth.match(/runCatching \{ read</g) || []).length >= 12);
 check('pairing sync failure opens game no raw error', !zMain.includes('status.text = e.message') && !/status\.text = "[^"]+"/.test(zMain));
 check('no update or steps check text visible', !zWeb.includes('Έλεγχος αναβάθμισης') && !zMain.includes('Συγχρονισμός βημάτων') && zWeb.includes('gateOverlay'));
+check('hidden bridge pairing, no black pairing screen', zWeb.includes('pairDevice:') && zWeb.includes('devicePaired:') && zWeb.includes('exchangeDevicePairCode') && !zMain.includes('Color.BLACK') && !zMain.includes('postDelayed(runnable, 900)'));
 console.log(passed + ' android contract tests passed');
+
