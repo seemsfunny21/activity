@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ZeldaLaunchTheme" parent="@style/ActivityTheme">
+        <item name="android:windowBackground">@color/zelda_background</item>
+        <item name="android:statusBarColor">@color/zelda_background</item>
+        <item name="android:navigationBarColor">@color/zelda_background</item>
+        <item name="android:windowSplashScreenBackground">@color/zelda_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

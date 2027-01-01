@@ -140,13 +140,18 @@ class WebAppActivity : ComponentActivity() {
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         // Opaque native cover while a startup decision is pending: the
         // Chronicle neither shows nor takes taps behind the prompt.
+        // Branded first frame: the player never sees a black splash or an
+        // empty brown WebView. This cover is removed only when the WebView
+        // commits its first visible paint (Chronicle shell), below.
         gateOverlay = TextView(this).apply {
-            text = ""
-            textSize = 20f
+            text = "ZELDA\nTRAVELER"
+            textSize = 34f
+            letterSpacing = 0.12f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
             gravity = android.view.Gravity.CENTER
             setTextColor(Color.rgb(226, 189, 112))
             setBackgroundColor(Color.rgb(36, 24, 14))
-            visibility = View.GONE
+            visibility = View.VISIBLE
             isClickable = true
             isFocusable = true
         }
@@ -212,7 +217,8 @@ class WebAppActivity : ComponentActivity() {
         gameLoaded = true
         val url = pendingStartUrl ?: ZELDA_URL
         pendingStartUrl = null
-        if (::gateOverlay.isInitialized) gateOverlay.visibility = View.GONE
+        // Keep the branded cover over the still-empty WebView; first paint
+        // (onPageCommitVisible) removes it, so there is no blank interval.
         pendingSyncAfterGate = true
         webView.loadUrl(url)
         webView.requestFocus()
@@ -359,13 +365,20 @@ class WebAppActivity : ComponentActivity() {
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
+                // Loading checks stay hidden: no progress line over Chronicle.
                 progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                progress.visibility = View.GONE
             }
         }
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (::gateOverlay.isInitialized) gateOverlay.visibility = View.GONE
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
+                if (::gateOverlay.isInitialized) gateOverlay.visibility = View.GONE
                 super.onPageFinished(view, url)
                 openWidgetTarget(view)
             }
@@ -392,7 +405,7 @@ class WebAppActivity : ComponentActivity() {
                 view: WebView,
                 detail: android.webkit.RenderProcessGoneDetail
             ): Boolean {
-                progress.visibility = View.VISIBLE
+                progress.visibility = View.GONE
                 if (promptGateActive()) {
                     gameLoaded = false
                     pendingStartUrl = ZELDA_URL
