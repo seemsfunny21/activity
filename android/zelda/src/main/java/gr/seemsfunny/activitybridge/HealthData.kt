@@ -99,13 +99,44 @@ object HealthSyncCoordinator {
 object HealthReader {
     private val zone: ZoneId = ZoneId.of("Europe/Athens")
 
-    // Health Connect validates ranges at millisecond precision; normalize
-    // both bounds so sub-millisecond differences cannot collapse the range.
+    // Health Connect validates ranges at millisecond precision. Clamp the
+    // end to at least start+1ms instead of throwing: a collapsed range
+    // (midnight rollover, device clock/timezone shift, a source record
+    // ending exactly at the bound) must never abort the whole sync or
+    // block the game behind a raw "startTime must be before endTime".
     private fun strictRange(start: Instant, end: Instant, label: String): TimeRangeFilter {
         val startMs = start.toEpochMilli()
-        val endMs = end.toEpochMilli()
-        require(startMs < endMs) { "$label: startTime must be before endTime" }
+        val endMs = maxOf(end.toEpochMilli(), startMs + 1)
         return TimeRangeFilter.between(Instant.ofEpochMilli(startMs), Instant.ofEpochMilli(endMs))
+    }
+
+    // One day's aggregate, isolated: if Health Connect rejects the range
+    // or a malformed source record inside it, retry with the end clamped
+    // 1ms earlier, then fall back to summing valid step records. A single
+    // bad day returns what it can and never loses the other six days.
+    private suspend fun aggregateSteps(hc: HealthConnectClient, start: Instant, end: Instant): Long {
+        val startMs = start.toEpochMilli()
+        val endMs = end.toEpochMilli()
+        if (endMs <= startMs) return 0L
+        for (candidateEndMs in listOf(endMs, endMs - 1).distinct()) {
+            if (candidateEndMs <= startMs) continue
+            val total = runCatching {
+                hc.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(StepsRecord.COUNT_TOTAL),
+                        timeRangeFilter = strictRange(start, Instant.ofEpochMilli(candidateEndMs), "steps")
+                    )
+                )[StepsRecord.COUNT_TOTAL] ?: 0L
+            }.getOrNull()
+            if (total != null) return total
+        }
+        var sum = 0L
+        runCatching {
+            read<StepsRecord>(hc, strictRange(start, end, "steps fallback")) { record ->
+                if (record.startTime.isBefore(record.endTime)) sum += record.count
+            }
+        }
+        return sum
     }
 
     private suspend inline fun <reified T : Record> read(
@@ -142,15 +173,9 @@ object HealthReader {
             val dayStart = date.atStartOfDay(zone).toInstant()
             val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant()
             val dayEnd = if (nextDayStart.isAfter(now)) now else nextDayStart
-            val total = if (dayStart.toEpochMilli() < dayEnd.toEpochMilli()) {
-                val aggregate = hc.aggregate(
-                    AggregateRequest(
-                        metrics = setOf(StepsRecord.COUNT_TOTAL),
-                        timeRangeFilter = strictRange(dayStart, dayEnd, "StepsRecord $date")
-                    )
-                )
-                aggregate[StepsRecord.COUNT_TOTAL] ?: 0L
-            } else 0L
+            // End clamped to now and to the next Athens midnight; a day
+            // whose range collapsed contributes 0 instead of throwing.
+            val total = aggregateSteps(hc, dayStart, dayEnd)
             rows.put(JSONObject().put("date", date.toString()).put("steps", total.coerceIn(0L, 100000L)))
             date = date.plusDays(1)
         }
@@ -187,47 +212,47 @@ object HealthReader {
         fun grantedFor(type: KClass<out Record>) =
             HealthPermission.getReadPermission(type) in granted
 
-        if (grantedFor(HeartRateRecord::class)) read<HeartRateRecord>(hc, filter) { r ->
+        if (grantedFor(HeartRateRecord::class)) runCatching { read<HeartRateRecord>(hc, filter) { r ->
             r.samples.forEachIndexed { index, s ->
                 add(r, "heart_rate", s.time, s.time, s.beatsPerMinute.toDouble(), ":$index")
             }
-        }
-        if (grantedFor(RestingHeartRateRecord::class)) read<RestingHeartRateRecord>(hc, filter) {
+        } }
+        if (grantedFor(RestingHeartRateRecord::class)) runCatching { read<RestingHeartRateRecord>(hc, filter) {
             add(it, "resting_heart_rate", it.time, it.time, it.beatsPerMinute.toDouble())
-        }
-        if (grantedFor(HeartRateVariabilityRmssdRecord::class)) read<HeartRateVariabilityRmssdRecord>(hc, filter) {
+        } }
+        if (grantedFor(HeartRateVariabilityRmssdRecord::class)) runCatching { read<HeartRateVariabilityRmssdRecord>(hc, filter) {
             add(it, "hrv_rmssd_ms", it.time, it.time, it.heartRateVariabilityMillis)
-        }
-        if (grantedFor(OxygenSaturationRecord::class)) read<OxygenSaturationRecord>(hc, filter) {
+        } }
+        if (grantedFor(OxygenSaturationRecord::class)) runCatching { read<OxygenSaturationRecord>(hc, filter) {
             add(it, "spo2", it.time, it.time, it.percentage.value)
-        }
-        if (grantedFor(RespiratoryRateRecord::class)) read<RespiratoryRateRecord>(hc, filter) {
+        } }
+        if (grantedFor(RespiratoryRateRecord::class)) runCatching { read<RespiratoryRateRecord>(hc, filter) {
             add(it, "respiratory_rate", it.time, it.time, it.rate)
-        }
-        if (grantedFor(Vo2MaxRecord::class)) read<Vo2MaxRecord>(hc, filter) {
+        } }
+        if (grantedFor(Vo2MaxRecord::class)) runCatching { read<Vo2MaxRecord>(hc, filter) {
             add(it, "vo2_max", it.time, it.time, it.vo2MillilitersPerMinuteKilogram)
-        }
-        if (grantedFor(SleepSessionRecord::class)) read<SleepSessionRecord>(hc, filter) {
+        } }
+        if (grantedFor(SleepSessionRecord::class)) runCatching { read<SleepSessionRecord>(hc, filter) {
             if (it.startTime.isBefore(it.endTime)) {
                 add(it, "sleep", it.startTime, it.endTime,
                     Duration.between(it.startTime, it.endTime).toMillis() / 60000.0)
             }
-        }
-        if (grantedFor(DistanceRecord::class)) read<DistanceRecord>(hc, filter) {
+        } }
+        if (grantedFor(DistanceRecord::class)) runCatching { read<DistanceRecord>(hc, filter) {
             if (it.startTime.isBefore(it.endTime)) {
                 add(it, "distance_m", it.startTime, it.endTime, it.distance.inMeters)
             }
-        }
-        if (grantedFor(FloorsClimbedRecord::class)) read<FloorsClimbedRecord>(hc, filter) {
+        } }
+        if (grantedFor(FloorsClimbedRecord::class)) runCatching { read<FloorsClimbedRecord>(hc, filter) {
             if (it.startTime.isBefore(it.endTime)) {
                 add(it, "floors_climbed", it.startTime, it.endTime, it.floors)
             }
-        }
-        if (grantedFor(ElevationGainedRecord::class)) read<ElevationGainedRecord>(hc, filter) {
+        } }
+        if (grantedFor(ElevationGainedRecord::class)) runCatching { read<ElevationGainedRecord>(hc, filter) {
             if (it.startTime.isBefore(it.endTime)) {
                 add(it, "elevation_gained_m", it.startTime, it.endTime, it.elevation.inMeters)
             }
-        }
+        } }
         // Some sources return malformed zero-duration calorie records; skip
         // those instead of losing the whole sync.
         if (grantedFor(ActiveCaloriesBurnedRecord::class)) {
@@ -248,7 +273,7 @@ object HealthReader {
                 }
             }
         }
-        if (grantedFor(ExerciseSessionRecord::class)) read<ExerciseSessionRecord>(hc, filter) { session ->
+        if (grantedFor(ExerciseSessionRecord::class)) runCatching { read<ExerciseSessionRecord>(hc, filter) { session ->
             // Type + duration only. Exercise routes (GPS) are never requested.
             if (session.startTime.isBefore(session.endTime)) {
                 val minutes = Duration.between(session.startTime, session.endTime).toMillis() / 60000.0
@@ -265,12 +290,12 @@ object HealthReader {
                     )
                 }
             }
-        }
-        if (grantedFor(SpeedRecord::class)) read<SpeedRecord>(hc, filter) { r ->
+        } }
+        if (grantedFor(SpeedRecord::class)) runCatching { read<SpeedRecord>(hc, filter) { r ->
             r.samples.forEachIndexed { index, s ->
                 add(r, "speed_mps", s.time, s.time, s.speed.inMetersPerSecond, ":$index")
             }
-        }
+        } }
 
         val daily = dailyRows ?: if (ZeldaHealthPermissions.steps in granted) dailySteps(hc, days) else JSONArray()
         for (index in 0 until daily.length()) {
@@ -315,17 +340,17 @@ object HealthReader {
             val todayFilter = strictRange(dayStart, now, "today")
             if (grantedFor(DistanceRecord::class)) {
                 var meters = 0.0
-                read<DistanceRecord>(hc, todayFilter) { meters += it.distance.inMeters }
+                runCatching { read<DistanceRecord>(hc, todayFilter) { meters += it.distance.inMeters  } }
                 out.put("distanceMetersToday", meters)
             }
             if (grantedFor(FloorsClimbedRecord::class)) {
                 var floors = 0.0
-                read<FloorsClimbedRecord>(hc, todayFilter) { floors += it.floors }
+                runCatching { read<FloorsClimbedRecord>(hc, todayFilter) { floors += it.floors  } }
                 out.put("floorsClimbedToday", floors)
             }
             if (grantedFor(ElevationGainedRecord::class)) {
                 var meters = 0.0
-                read<ElevationGainedRecord>(hc, todayFilter) { meters += it.elevation.inMeters }
+                runCatching { read<ElevationGainedRecord>(hc, todayFilter) { meters += it.elevation.inMeters  } }
                 out.put("elevationGainedMetersToday", meters)
             }
             if (grantedFor(ActiveCaloriesBurnedRecord::class)) {
@@ -342,11 +367,11 @@ object HealthReader {
         val weekFilter = strictRange(weekStart, now, "week")
         if (grantedFor(SleepSessionRecord::class)) {
             var latest: SleepSessionRecord? = null
-            read<SleepSessionRecord>(hc, weekFilter) { session ->
+            runCatching { read<SleepSessionRecord>(hc, weekFilter) { session ->
                 if (session.startTime.isBefore(session.endTime) &&
                     (latest == null || session.endTime.isAfter(latest!!.endTime))
                 ) latest = session
-            }
+            } }
             latest?.let {
                 out.put("sleepLastMinutes", Duration.between(it.startTime, it.endTime).toMillis() / 60000.0)
                 out.put("sleepLastEnd", it.endTime.toString())

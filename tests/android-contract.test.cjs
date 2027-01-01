@@ -94,7 +94,7 @@ const zWidget = read(zBase + 'ZeldaWidget.kt');
 const settings = read('android/settings.gradle.kts');
 
 check('zelda is a separate module beside activity', settings.includes('include(":app")') && settings.includes('include(":zelda")'));
-check('zelda package label version upgrade over 4.3', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 35') && zGradle.includes('versionName = "4.4"') && zManifest.includes('android:label="Ζelda"'));
+check('zelda package label version upgrade over 4.4', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 36') && zGradle.includes('versionName = "4.5"') && zManifest.includes('android:label="Ζelda"'));
 check('zelda release non-debuggable v1 v2 signing', zGradle.includes('isDebuggable = false') && zGradle.includes('enableV1Signing = true') && zGradle.includes('enableV2Signing = true'));
 check('activity version stays 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
@@ -128,4 +128,10 @@ check('zelda pairing intent queued behind prompt gate', zWeb.includes('pendingPa
 check('zelda sync health notification queue behind gate', zWeb.includes('pendingSyncAfterGate = true') && zWeb.includes('pendingHealthRequest = true') && zWeb.includes('notificationPromptActive = true') && zWeb.includes('promptGateActive() || !gameLoaded'));
 check('zelda resume external decision handled alone', (() => { const seg = zWeb.split('override fun onResume()')[1].split('private fun showLoadError')[0]; return seg.indexOf('AppUpdater.onHostResume(this)') < seg.indexOf('AppUpdater.checkOnLaunch(this)') && seg.includes('externalHandled || promptGateActive()'); })());
 check('zelda pairing activity never covers external prompt', zMain.includes('healthPromptActive') && zMain.includes('pendingOpenGame = true') && zMain.includes('AppUpdater.isGateActive()') && zMain.includes('Lifecycle.State.RESUMED'));
+
+check('health range clamped never throws startTime', zHealth.includes('maxOf(end.toEpochMilli(), startMs + 1)') && !zHealth.includes('require(startMs < endMs)') && healthSync.includes('maxOf(end.toEpochMilli(), startMillis + 1)'));
+check('daily aggregate per-day fallback keeps other days', zHealth.includes('aggregateSteps(hc, dayStart, dayEnd)') && zHealth.includes('candidateEndMs') && zHealth.includes('steps fallback') && healthSync.includes('candidateEnd') && healthSync.includes('steps fallback'));
+check('optional health reads isolated', (zHealth.match(/runCatching \{ read</g) || []).length >= 12);
+check('pairing sync failure opens game no raw error', !zMain.includes('status.text = e.message') && !/status\.text = "[^"]+"/.test(zMain));
+check('no update or steps check text visible', !zWeb.includes('Έλεγχος αναβάθμισης') && !zMain.includes('Συγχρονισμός βημάτων') && zWeb.includes('gateOverlay'));
 console.log(passed + ' android contract tests passed');

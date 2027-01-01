@@ -51,12 +51,11 @@ object HealthReader {
     // Health Connect validates time ranges at millisecond precision. Normalize
     // both bounds before constructing a filter so sub-millisecond differences
     // cannot collapse into an equal start/end pair inside the SDK.
+    // Clamp instead of throwing: a collapsed range (midnight rollover,
+    // clock/timezone shift) must never abort the whole sync.
     private fun strictTimeRange(start: Instant, end: Instant, label: String): TimeRangeFilter {
         val startMillis = start.toEpochMilli()
-        val endMillis = end.toEpochMilli()
-        require(startMillis < endMillis) {
-            "$label: startTime must be before endTime (start=$startMillis, end=$endMillis)"
-        }
+        val endMillis = maxOf(end.toEpochMilli(), startMillis + 1)
         return TimeRangeFilter.between(
             Instant.ofEpochMilli(startMillis),
             Instant.ofEpochMilli(endMillis)
@@ -100,22 +99,30 @@ object HealthReader {
             val dayStart = date.atStartOfDay(zone).toInstant()
             val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant()
             val dayEnd = if (nextDayStart.isAfter(now)) now else nextDayStart
-            val total = if (dayStart.toEpochMilli() < dayEnd.toEpochMilli()) {
-                try {
-                    val aggregate = hc.aggregate(
-                        AggregateRequest(
-                            metrics = setOf(StepsRecord.COUNT_TOTAL),
-                            timeRangeFilter = strictTimeRange(dayStart, dayEnd, "StepsRecord $date")
-                        )
-                    )
-                    aggregate[StepsRecord.COUNT_TOTAL] ?: 0L
-                } catch (e: IllegalArgumentException) {
-                    throw IllegalArgumentException(
-                        "Health Connect StepsRecord (" + date + "): " + (e.message ?: "invalid time range"),
-                        e
-                    )
+            // Per-day isolation: retry clamped 1ms earlier, then sum valid
+            // records; one bad day never loses the other days.
+            val total = run {
+                if (dayEnd.toEpochMilli() <= dayStart.toEpochMilli()) return@run 0L
+                for (candidateEnd in listOf(dayEnd, dayEnd.minusMillis(1)).distinct()) {
+                    if (candidateEnd.toEpochMilli() <= dayStart.toEpochMilli()) continue
+                    val value = runCatching {
+                        hc.aggregate(
+                            AggregateRequest(
+                                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                                timeRangeFilter = strictTimeRange(dayStart, candidateEnd, "StepsRecord $date")
+                            )
+                        )[StepsRecord.COUNT_TOTAL] ?: 0L
+                    }.getOrNull()
+                    if (value != null) return@run value
                 }
-            } else 0L
+                var sum = 0L
+                runCatching {
+                    read<StepsRecord>(hc, strictTimeRange(dayStart, dayEnd, "steps fallback")) { record ->
+                        if (record.startTime.isBefore(record.endTime)) sum += record.count
+                    }
+                }
+                sum
+            }
             rows.put(
                 JSONObject()
                     .put("date", date.toString())

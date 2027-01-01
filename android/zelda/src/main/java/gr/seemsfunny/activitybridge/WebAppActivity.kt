@@ -124,7 +124,7 @@ class WebAppActivity : ComponentActivity() {
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            visibility = View.VISIBLE
+            visibility = View.GONE
             isClickable = false
             isFocusable = false
         }
@@ -154,7 +154,7 @@ class WebAppActivity : ComponentActivity() {
         // Opaque native cover while a startup decision is pending: the
         // Chronicle neither shows nor takes taps behind the prompt.
         gateOverlay = TextView(this).apply {
-            text = "Ζelda\nΈλεγχος αναβάθμισης…"
+            text = ""
             textSize = 20f
             gravity = android.view.Gravity.CENTER
             setTextColor(Color.rgb(226, 189, 112))
