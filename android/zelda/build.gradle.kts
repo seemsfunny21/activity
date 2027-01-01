@@ -18,9 +18,9 @@ android {
         applicationId = "gr.seemsfunny.zelda"
         minSdk = 26
         targetSdk = 35
-        // Previous published zelda.apk was versionCode 36 / 4.5; 37 upgrades it.
-        versionCode = 37
-        versionName = "4.6"
+        // Previous published zelda.apk was versionCode 37 / 4.6; 38 upgrades it.
+        versionCode = 38
+        versionName = "4.7"
     }
     signingConfigs {
         if (!stableStorePath.isNullOrBlank() &&

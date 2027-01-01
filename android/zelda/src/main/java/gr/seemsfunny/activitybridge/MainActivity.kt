@@ -42,11 +42,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.rgb(36, 24, 14)
+        window.navigationBarColor = Color.rgb(36, 24, 14)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(36, 24, 14))
             setPadding(48, 64, 48, 48)
         }
         root.addView(TextView(this).apply {
@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
             openGame()
         }
         openGameRunnable = runnable
-        status.postDelayed(runnable, 900)
+        status.post(runnable)
     }
 
     override fun onResume() {
@@ -250,7 +250,7 @@ class PrivacyActivity : ComponentActivity() {
             """.trimIndent()
         }
         setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(36, 24, 14))
             addView(text)
         })
     }

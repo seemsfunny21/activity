@@ -521,6 +521,27 @@ class WebAppActivity : ComponentActivity() {
                         launchHealthPermissionRequest()
                     }
                 }
+                data.startsWith("pairDevice:") -> {
+                    // Hidden pairing inside the game: exchange the code
+                    // without opening a separate (black) pairing screen.
+                    val code = data.substringAfter("pairDevice:")
+                    lifecycleScope.launch {
+                        val ok = runCatching {
+                            withContext(Dispatchers.IO) {
+                                ZeldaCloud.exchangeDevicePairCode(this@WebAppActivity, code)
+                            }
+                        }.isSuccess
+                        if (ok) {
+                            BackgroundSync.schedule(this@WebAppActivity)
+                            syncHealthNow(force = true)
+                            replyProxy.postMessage(
+                                "devicePaired:" + ZeldaCloud.deviceTokenForWeb(this@WebAppActivity)
+                            )
+                        } else {
+                            replyProxy.postMessage("devicePairFailed")
+                        }
+                    }
+                }
                 data == "syncStepsNow" -> {
                     // Web game resumed/became visible or saw stale totals:
                     // upload Health Connect steps now (throttled above).
