@@ -1,10 +1,7 @@
 package gr.seemsfunny.activitybridge
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
@@ -39,9 +36,6 @@ class WebAppActivity : ComponentActivity() {
     }
 
     private var healthReplyProxy: androidx.webkit.JavaScriptReplyProxy? = null
-    private val requestBattleNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && ::webView.isInitialized) webView.evaluateJavascript("window.ZeldaWorldTravel?.syncNativeBattleReminders?.()", null)
-    }
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val backgroundPermission = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     private val requestHealthPermissions = registerForActivityResult(
@@ -77,6 +71,7 @@ class WebAppActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LegacyBattleReminderCleanup.run(this)
 
         val app = intent.getStringExtra(EXTRA_APP) ?: APP_ZELDA
         widgetTarget = intent.getStringExtra(EXTRA_TARGET).orEmpty()
@@ -175,11 +170,6 @@ class WebAppActivity : ComponentActivity() {
                                     .put("playerToken", ActivityCloud.getZeldaPlayerTokenForWeb(this))
                                     .toString()
                             )
-                        messageData.startsWith("setBattleReminderCount:") -> {
-                            val count = messageData.substringAfter("setBattleReminderCount:").toIntOrNull()
-                            if (count != null) ZeldaBattleReminderWorker.update(this, count)
-                            replyProxy.postMessage("battleRemindersUpdated")
-                        }
                         messageData.startsWith("savePlayerToken:") -> {
                             val token = messageData.substringAfter("savePlayerToken:")
                             try {
@@ -217,7 +207,6 @@ class WebAppActivity : ComponentActivity() {
                         }
                         messageData == "clearPlayerToken" -> {
                             ActivityCloud.clearZeldaPlayerTokenFromWeb(this)
-                            ZeldaBattleReminderWorker.update(this, 0)
                             // Logout must also clear the previous player's
                             // widget, even if the web side sends no
                             // separate clearWidgetState message.
@@ -281,7 +270,6 @@ class WebAppActivity : ComponentActivity() {
                 progress.visibility = View.GONE
                 super.onPageFinished(view, url)
                 openWidgetTarget(view)
-                if (BuildConfig.DIRECT_ZELDA) requestBattleNotificationsIfNeeded()
             }
 
             override fun onReceivedError(
@@ -392,15 +380,6 @@ class WebAppActivity : ComponentActivity() {
             webView.loadUrl(startUrl)
             if (BuildConfig.DIRECT_ZELDA) checkForZeldaUpdate(force = true)
         }
-    }
-
-    private fun requestBattleNotificationsIfNeeded() {
-        if (!BuildConfig.DIRECT_ZELDA || Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        val prefs = getSharedPreferences("zelda-battle-notifications", MODE_PRIVATE)
-        if (prefs.getBoolean("permission_asked", false)) return
-        prefs.edit().putBoolean("permission_asked", true).apply()
-        requestBattleNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun checkForZeldaUpdate(force: Boolean = false) {

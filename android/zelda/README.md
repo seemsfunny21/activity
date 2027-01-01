@@ -11,7 +11,7 @@ only Zelda Traveler.
 - **Same signing key** as the previous zelda.apk (zeldatraveler release
   secrets), v1+v2 schemes, so it installs **over** the old Ζelda keeping
   WebView storage (account/progress), paired-device and player tokens,
-  widgets, reminders and the encrypted local health history. Storage file
+  widgets and the encrypted local health history. Storage file
   names, preference keys, Keystore aliases, component class names and the
   `ZeldaNative` web-bridge messages are intentionally identical to v3.0.
 - **First opening** asks Health Connect permissions **before** the game
@@ -24,8 +24,11 @@ only Zelda Traveler.
 - **Sleep and other metrics** are collected into the encrypted local
   history and exposed to the game page through the origin-scoped bridge
   message `getHealthSummary`. They are never uploaded.
-- Widgets (1x4/2x4/4x4/battle), battle reminders and the verified
-  self-updater (zelda-update.json → zelda.apk only) are preserved.
+- Widgets (1x4/2x4/4x4/battle) and the verified self-updater
+  (zelda-update.json → zelda.apk only) are preserved. Battle reminder
+  notifications were removed end-to-end (web bridge, worker and the
+  battle-only permission request); legacy reminder work/notification/
+  channel are cancelled on upgrade. Owed battles stay as map avatars.
 
 ## Health Connect permissions asked (read-only, each optional)
 
@@ -53,7 +56,7 @@ blood glucose, body temperature, nutrition, hydration, menstrual data,
 health-data history, and any write permission.
 
 Plus `INTERNET` (game + step upload + update check), `POST_NOTIFICATIONS`
-(battle reminders / update notice) and `REQUEST_INSTALL_PACKAGES`
+(update notice only) and `REQUEST_INSTALL_PACKAGES`
 (verified self-update), as in the previous version.
 
 ## Build

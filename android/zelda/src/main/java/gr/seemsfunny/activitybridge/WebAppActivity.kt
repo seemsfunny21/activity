@@ -1,10 +1,7 @@
 package gr.seemsfunny.activitybridge
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -59,13 +56,12 @@ class WebAppActivity : ComponentActivity() {
     private var healthReplyProxy: JavaScriptReplyProxy? = null
     private var firstOpenRequestInFlight = false
     private var lastHealthSyncAt = 0L
-    // Prompt priority: update / Health / pairing / notification decisions
+    // Prompt priority: update / Health / pairing decisions
     // run one at a time, before and above the Chronicle. While any of
     // them is active, nothing else may load, sync-repair, or bring this
     // activity in front of an external permission/installer screen.
     private var gameLoaded = false
     private var healthPromptActive = false
-    private var notificationPromptActive = false
     private var pendingSyncAfterGate = false
     private var pendingHealthRequest = false
     private var pendingPairingIntent: Intent? = null
@@ -73,16 +69,7 @@ class WebAppActivity : ComponentActivity() {
     private var gateLoadFallback: Runnable? = null
 
     private fun promptGateActive(): Boolean =
-        AppUpdater.isGateActive() || healthPromptActive || notificationPromptActive
-
-    private val requestNotificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            notificationPromptActive = false
-            if (granted && ::webView.isInitialized) {
-                webView.evaluateJavascript("window.ZeldaWorldTravel?.syncNativeBattleReminders?.()", null)
-            }
-            processQueuedAfterGate()
-        }
+        AppUpdater.isGateActive() || healthPromptActive
 
     private val requestHealthPermissions = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -171,6 +158,7 @@ class WebAppActivity : ComponentActivity() {
         setContentView(frame)
         frame.requestApplyInsets()
 
+        LegacyBattleReminderCleanup.run(this)
         BackgroundSync.scheduleIfEnabled(this)
         AppUpdater.schedule(this)
         startWithPermissionGate()
@@ -180,7 +168,7 @@ class WebAppActivity : ComponentActivity() {
     //   1. Health Connect permission (first opening only)
     //   2. Update prompt / install-permission / installer
     //   3. Chronicle load
-    // Pairing repair, step sync and notification permission queue behind
+    // Pairing repair and step sync queue behind
     // the gate, so none of them can cover an external prompt screen.
     private fun startWithPermissionGate() {
         pendingStartUrl = ZELDA_URL
@@ -232,7 +220,7 @@ class WebAppActivity : ComponentActivity() {
 
     // Runs only when no prompt decision is active. Order: queued pairing
     // intent, queued Health request, forced update check, step sync,
-    // widget target, notification permission.
+    // widget target.
     private fun processQueuedAfterGate() {
         if (promptGateActive() || isFinishing || isDestroyed) return
         if (!gameLoaded) {
@@ -259,7 +247,6 @@ class WebAppActivity : ComponentActivity() {
             syncHealthNow(force = true)
         }
         if (::webView.isInitialized) openWidgetTarget(webView)
-        requestBattleNotificationsIfNeeded()
     }
 
     private fun launchHealthPermissionRequest() {
@@ -381,7 +368,6 @@ class WebAppActivity : ComponentActivity() {
                 progress.visibility = View.GONE
                 super.onPageFinished(view, url)
                 openWidgetTarget(view)
-                requestBattleNotificationsIfNeeded()
             }
 
             override fun onReceivedError(
@@ -573,11 +559,6 @@ class WebAppActivity : ComponentActivity() {
                         }
                     }
                 }
-                data.startsWith("setBattleReminderCount:") -> {
-                    val count = data.substringAfter("setBattleReminderCount:").toIntOrNull()
-                    if (count != null) ZeldaBattleReminderWorker.update(this, count)
-                    replyProxy.postMessage("battleRemindersUpdated")
-                }
                 data.startsWith("savePlayerToken:") -> {
                     try {
                         ZeldaCloud.savePlayerTokenFromWeb(
@@ -617,26 +598,12 @@ class WebAppActivity : ComponentActivity() {
                 }
                 data == "clearPlayerToken" -> {
                     ZeldaCloud.clearPlayerToken(this)
-                    ZeldaBattleReminderWorker.update(this, 0)
                     // Logout also clears the previous player's widget.
                     ZeldaWidget.clearState(this)
                     replyProxy.postMessage("playerTokenCleared")
                 }
             }
         }
-    }
-
-    private fun requestBattleNotificationsIfNeeded() {
-        if (promptGateActive() || !gameLoaded) return
-        if (Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        ) return
-        val prefs = getSharedPreferences("zelda-battle-notifications", MODE_PRIVATE)
-        if (prefs.getBoolean("permission_asked", false)) return
-        prefs.edit().putBoolean("permission_asked", true).apply()
-        notificationPromptActive = true
-        requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onNewIntent(intent: Intent) {
