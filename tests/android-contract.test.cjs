@@ -94,7 +94,7 @@ const zWidget = read(zBase + 'ZeldaWidget.kt');
 const settings = read('android/settings.gradle.kts');
 
 check('zelda is a separate module beside activity', settings.includes('include(":app")') && settings.includes('include(":zelda")'));
-check('zelda package label version upgrade over 4.7', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 39') && zGradle.includes('versionName = "4.8"') && zManifest.includes('android:label="Ζelda"'));
+check('zelda package label version upgrade over 4.8', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 40') && zGradle.includes('versionName = "4.9"') && zManifest.includes('android:label="Ζelda"'));
 check('zelda release non-debuggable v1 v2 signing', zGradle.includes('isDebuggable = false') && zGradle.includes('enableV1Signing = true') && zGradle.includes('enableV2Signing = true'));
 check('activity version stays 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
@@ -155,5 +155,8 @@ check('update notifications kept in both modules',
   updater.includes('NotificationCompat.Builder') && zUpdater.includes('NotificationCompat.Builder') &&
   zManifest.includes('android.permission.POST_NOTIFICATIONS') &&
   main.includes('Ειδοποιήσεις αναβάθμισης'));
-console.log(passed + ' android contract tests passed');
+const zStyles=read('android/zelda/src/main/res/values/styles.xml');
+const zStyles31=read('android/zelda/src/main/res/values-v31/styles.xml');
+check('no black splash, branded cover until first paint', !zStyles.includes('@android:color/black') && zStyles.includes('@color/zelda_background') && zStyles31.includes('windowSplashScreenBackground') && zWeb.includes('ZELDA\\nTRAVELER') && zWeb.includes('onPageCommitVisible') && !zWeb.includes('progress.visibility = View.VISIBLE'));
 
+console.log(passed + ' android contract tests passed');

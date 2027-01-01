@@ -8,4 +8,6 @@
     <color name="activity_text_secondary">#B4C4DB</color>
     <color name="activity_accent">#7DBAFF</color>
     <color name="activity_ripple">#557DBAFF</color>
+    <color name="zelda_background">#24180E</color>
+    <color name="zelda_gold">#E2BD70</color>
 </resources>
