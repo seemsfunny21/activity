@@ -35,8 +35,7 @@ class MainActivity : ComponentActivity() {
             BackgroundSync.schedule(this)
             syncThenOpenGame()
         } else {
-            status.text = "Δεν δόθηκε άδεια βημάτων. Το παιχνίδι ανοίγει κανονικά· " +
-                "μπορείς να δώσεις άδεια αργότερα από Ρυθμίσεις → Βήματα."
+            status.text = ""
             openGameDelayed()
         }
     }
@@ -51,12 +50,12 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 64, 48, 48)
         }
         root.addView(TextView(this).apply {
-            text = "Ζelda"
+            text = ""
             textSize = 26f
             setTextColor(Color.rgb(226, 189, 112))
         })
         status = TextView(this).apply {
-            text = "Συγχρονισμός βημάτων..."
+            text = ""
             textSize = 16f
             setTextColor(Color.rgb(229, 237, 246))
             setPadding(0, 24, 0, 0)
@@ -87,22 +86,22 @@ class MainActivity : ComponentActivity() {
                 val code = uri.getQueryParameter("code").orEmpty()
                 incoming.data = null
                 if (!code.matches(Regex("^[0-9a-f]{64}$"))) {
-                    status.text = "Ο κωδικός σύνδεσης δεν είναι έγκυρος. " +
-                        "Δημιούργησε νέο από τις ρυθμίσεις του λογαριασμού σου."
+                    status.text = ""
                     openGameDelayed()
                     return
                 }
-                status.text = "Καταχώριση ασφαλούς σύνδεσης..."
+                status.text = ""
                 lifecycleScope.launch {
                     try {
                         withContext(Dispatchers.IO) {
                             ZeldaCloud.exchangeDevicePairCode(this@MainActivity, code)
                         }
                         BackgroundSync.schedule(this@MainActivity)
-                        status.text = "✓ Η σύνδεση καταχωρίστηκε. Συγχρονισμός βημάτων..."
+                        status.text = ""
                         askPermissionsThenSync()
-                    } catch (e: Exception) {
-                        status.text = e.message ?: "Η σύνδεση απέτυχε."
+                    } catch (_: Exception) {
+                        // Never a raw error screen: the game opens anyway.
+                        status.text = ""
                         openGameDelayed()
                     }
                 }
@@ -117,7 +116,7 @@ class MainActivity : ComponentActivity() {
 
     private fun askPermissionsThenSync() {
         if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
-            status.text = "Το Health Connect δεν είναι διαθέσιμο. Το παιχνίδι ανοίγει κανονικά."
+            status.text = ""
             openGameDelayed()
             return
         }
@@ -131,7 +130,7 @@ class MainActivity : ComponentActivity() {
                 BackgroundSync.schedule(this@MainActivity)
                 syncThenOpenGame()
             } else {
-                status.text = "Χρειάζεται άδεια Health Connect. Άνοιγμα δικαιωμάτων..."
+                status.text = ""
                 healthPromptActive = true
                 requestHealthPermissions.launch(missing)
             }
@@ -159,14 +158,12 @@ class MainActivity : ComponentActivity() {
                     }
                     BackgroundSync.schedule(this@MainActivity)
                     ZeldaWidget.updateAll(this@MainActivity)
-                    status.text = if (saved > 0) {
-                        "✓ Ο συγχρονισμός ολοκληρώθηκε. Ενημερώθηκαν $saved ημερήσια σύνολα βημάτων."
-                    } else {
-                        "✓ Τα βήματα διαβάστηκαν. Σύνδεσε τον λογαριασμό Zelda για αποστολή στο παιχνίδι."
-                    }
+                    status.text = ""
                 }
-            } catch (e: Exception) {
-                status.text = e.message ?: "Αποτυχία συγχρονισμού βημάτων. Το παιχνίδι ανοίγει κανονικά."
+            } catch (_: Exception) {
+                // A Health Connect failure (bad range/record, permission,
+                // network) never blocks the game and never shows raw text.
+                status.text = ""
             }
             openGameDelayed()
         }
