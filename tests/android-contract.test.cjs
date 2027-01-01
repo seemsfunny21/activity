@@ -94,7 +94,7 @@ const zWidget = read(zBase + 'ZeldaWidget.kt');
 const settings = read('android/settings.gradle.kts');
 
 check('zelda is a separate module beside activity', settings.includes('include(":app")') && settings.includes('include(":zelda")'));
-check('zelda package label version upgrade over 4.6', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 38') && zGradle.includes('versionName = "4.7"') && zManifest.includes('android:label="Ζelda"'));
+check('zelda package label version upgrade over 4.7', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 39') && zGradle.includes('versionName = "4.8"') && zManifest.includes('android:label="Ζelda"'));
 check('zelda release non-debuggable v1 v2 signing', zGradle.includes('isDebuggable = false') && zGradle.includes('enableV1Signing = true') && zGradle.includes('enableV2Signing = true'));
 check('activity version stays 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
@@ -110,7 +110,7 @@ check('zelda health types match manifest set', ['StepsRecord','DistanceRecord','
 check('zelda steps aggregate sync unchanged contract', zHealth.includes('StepsRecord.COUNT_TOTAL') && zCloud.includes('"zeldaDeviceSync"') && zCloud.includes('"exchangeZeldaDevicePairCode"') && zHealth.includes('PeriodicWorkRequestBuilder<HealthSyncWorker>(6, TimeUnit.HOURS)'));
 check('zelda sleep and vitals local encrypted plus bridge summary', zHealth.includes('"sleep"') && zHealth.includes('activity-private-v1.json') && zHealth.includes('activity-encrypted-v1:') && zWeb.includes('data == "getHealthSummary"') && zHealth.includes('sleepLastMinutes'));
 check('zelda upgrade keeps tokens storage and components', zCloud.includes('"activity-cloud-secure"') && zCloud.includes('"zelda-device-token"') && zCloud.includes('"zelda-player-session-token"') && zCloud.includes('voltes.activity.member.v1') && zManifest.includes('gr.seemsfunny.activitybridge.WebAppActivity') && zManifest.includes('gr.seemsfunny.activitybridge.ZeldaWidgetSmallProvider'));
-check('zelda bridge contract messages preserved', ['checkHealthPermission','openHealthConnectSettings','getDeviceToken','getSessionTokens','setBattleReminderCount:','savePlayerToken:','saveWidgetGoal:','saveWidgetState:','clearWidgetState','clearPlayerToken','healthPermissionGranted','playerTokenSaved','widgetStateSaved'].every(m => zWeb.includes(m)));
+check('zelda bridge contract messages preserved', ['checkHealthPermission','openHealthConnectSettings','getDeviceToken','getSessionTokens','savePlayerToken:','saveWidgetGoal:','saveWidgetState:','clearWidgetState','clearPlayerToken','healthPermissionGranted','playerTokenSaved','widgetStateSaved'].every(m => zWeb.includes(m)));
 check('zelda checkHealthPermission silent real steps check', (() => { const seg = zWeb.split('data == "checkHealthPermission"')[1].split('data == "openHealthConnectSettings"')[0]; return seg.includes('getGrantedPermissions()') && seg.includes('ZeldaHealthPermissions.steps in granted') && seg.includes('healthPermissionGranted') && seg.includes('healthPermissionDenied') && !seg.includes('requestHealthPermissions.launch') && !seg.includes('syncHealthNow'); })());
 check('zelda bridge origin scoped main frame only', zWeb.includes('addWebMessageListener') && zWeb.includes('isMainFrame') && zWeb.includes('sourceOrigin.host != TRUSTED_HOST') && zWeb.includes('MIXED_CONTENT_NEVER_ALLOW'));
 check('zelda updater only zelda apk verified', zUpdater.includes('zelda-update.json') && zUpdater.includes('https://github.com/seemsfunny21/zeldatraveler/releases/download/latest/zelda.apk') && zUpdater.includes('api.github.com/repos/seemsfunny21/zeldatraveler/releases/tags/latest') && !zUpdater.includes('applications/releases') && !zUpdater.includes('activity.apk') && zUpdater.includes('archiveCerts == installedCerts'));
@@ -126,7 +126,7 @@ check('zelda installer return resolves gate once', zUpdater.includes('GateState.
 check('zelda chronicle loads first update hidden parallel', zWeb.includes('Cache/Chronicle first') && zWeb.includes('loadPendingGame()') && zWeb.includes('visibility = View.GONE') && zWeb.includes('AppUpdater.checkOnLaunch(this) { processQueuedAfterGate() }'));
 check('zelda installer pending resumed retry hidden download', zUpdater.includes('Lifecycle.State.RESUMED') && zUpdater.includes('putBoolean(PENDING, true)') && !zUpdater.includes('Λήψη και έλεγχος της νέας έκδοσης'));
 check('zelda pairing intent queued behind prompt gate', zWeb.includes('pendingPairingIntent = pairing') && zWeb.includes('pendingPairingIntent = queued') && zWeb.includes('processQueuedAfterGate'));
-check('zelda sync health notification queue behind gate', zWeb.includes('pendingSyncAfterGate = true') && zWeb.includes('pendingHealthRequest = true') && zWeb.includes('notificationPromptActive = true') && zWeb.includes('promptGateActive() || !gameLoaded'));
+check('zelda sync health queue behind gate', zWeb.includes('pendingSyncAfterGate = true') && zWeb.includes('pendingHealthRequest = true') && zWeb.includes('promptGateActive() || !gameLoaded'));
 check('zelda resume external decision handled alone', (() => { const seg = zWeb.split('override fun onResume()')[1].split('private fun showLoadError')[0]; return seg.indexOf('AppUpdater.onHostResume(this)') < seg.indexOf('AppUpdater.checkOnLaunch(this)') && seg.includes('externalHandled || promptGateActive()'); })());
 check('zelda pairing activity never covers external prompt', zMain.includes('healthPromptActive') && zMain.includes('pendingOpenGame = true') && zMain.includes('AppUpdater.isGateActive()') && zMain.includes('Lifecycle.State.RESUMED'));
 
@@ -136,5 +136,24 @@ check('optional health reads isolated', (zHealth.match(/runCatching \{ read</g) 
 check('pairing sync failure opens game no raw error', !zMain.includes('status.text = e.message') && !/status\.text = "[^"]+"/.test(zMain));
 check('no update or steps check text visible', !zWeb.includes('Έλεγχος αναβάθμισης') && !zMain.includes('Συγχρονισμός βημάτων') && zWeb.includes('gateOverlay'));
 check('hidden bridge pairing, no black pairing screen', zWeb.includes('pairDevice:') && zWeb.includes('devicePaired:') && zWeb.includes('exchangeDevicePairCode') && !zMain.includes('Color.BLACK') && !zMain.includes('postDelayed(runnable, 900)'));
+// ---- Battle reminder notifications removed end-to-end; updates kept ----
+const fsExists = (p) => fs.existsSync(path.join(root, p));
+check('battle reminder worker deleted in both modules',
+  !fsExists('android/app/src/main/java/gr/seemsfunny/activitybridge/ZeldaBattleReminderWorker.kt') &&
+  !fsExists('android/zelda/src/main/java/gr/seemsfunny/activitybridge/ZeldaBattleReminderWorker.kt'));
+check('no battle reminder bridge or permission request in either WebAppActivity',
+  !webApp.includes('setBattleReminderCount') && !zWeb.includes('setBattleReminderCount') &&
+  !webApp.includes('requestBattleNotification') && !zWeb.includes('requestBattleNotification') &&
+  !webApp.includes('syncNativeBattleReminders') && !zWeb.includes('syncNativeBattleReminders'));
+check('legacy battle reminder work/notification/channel cancelled on upgrade',
+  webApp.includes('LegacyBattleReminderCleanup.run(this)') && zWeb.includes('LegacyBattleReminderCleanup.run(this)'));
+const zCleanup = read('android/zelda/src/main/java/gr/seemsfunny/activitybridge/LegacyBattleReminderCleanup.kt');
+check('legacy cleanup cancels work, notification and channel only',
+  zCleanup.includes('cancelUniqueWork("zelda-battle-reminder")') && zCleanup.includes('cancel(2805)') &&
+  zCleanup.includes('deleteNotificationChannel("zelda_battle_reminders")'));
+check('update notifications kept in both modules',
+  updater.includes('NotificationCompat.Builder') && zUpdater.includes('NotificationCompat.Builder') &&
+  zManifest.includes('android.permission.POST_NOTIFICATIONS') &&
+  main.includes('Ειδοποιήσεις αναβάθμισης'));
 console.log(passed + ' android contract tests passed');
 
