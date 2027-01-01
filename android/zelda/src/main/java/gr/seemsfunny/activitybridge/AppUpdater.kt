@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -174,11 +175,8 @@ internal object AppUpdater {
                     activeDialog = null
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         gateState = GateState.DOWNLOADING
-                        activeDialog = AlertDialog.Builder(activity)
-                            .setTitle("Αναβάθμιση Ζelda")
-                            .setMessage("Λήψη και έλεγχος της νέας έκδοσης…")
-                            .setCancelable(false)
-                            .show()
+                        // Download/verify hidden behind the game; only the
+                        // installer decision appears when it is ready.
                         activity.lifecycleScope.launch { downloadAndInstall(activity) }
                     } else {
                         resolveGate()
@@ -419,17 +417,17 @@ internal object AppUpdater {
                             resolveGate()
                             return@withContext
                         }
+                        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                            .putBoolean(PENDING, true)
+                            .putString(PENDING_SHA256, update.sha256)
+                            .putLong(PENDING_VERSION, update.versionCode)
+                            .apply()
                         if (!activity.packageManager.canRequestPackageInstalls()) {
                             // External "allow from this source" screen owns
                             // the decision now; the gate stays active until
                             // the player returns, so nothing may cover it.
                             gateState = GateState.EXTERNAL_PERMISSION
                             externalPaused = false
-                            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                                .putBoolean(PENDING, true)
-                                .putString(PENDING_SHA256, update.sha256)
-                                .putLong(PENDING_VERSION, update.versionCode)
-                                .apply()
                             activity.startActivity(
                                 Intent(
                                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -601,6 +599,11 @@ internal object AppUpdater {
         }
         gateState = GateState.INSTALLER
         externalPaused = false
+        // Background activity launches can be silently blocked. Keep the
+        // verified pending APK and launch on the next host resume instead.
+        if (context is ComponentActivity &&
+            context.lifecycle.currentState != Lifecycle.State.RESUMED
+        ) return
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         context.startActivity(Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
