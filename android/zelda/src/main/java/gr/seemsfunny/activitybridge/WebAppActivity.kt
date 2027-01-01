@@ -115,12 +115,12 @@ class WebAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         widgetTarget = intent?.getStringExtra(EXTRA_TARGET).orEmpty()
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.rgb(36,24,14)
+        window.navigationBarColor = Color.rgb(36,24,14)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(36, 24, 14))
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -131,7 +131,7 @@ class WebAppActivity : ComponentActivity() {
         root.addView(progress, LinearLayout.LayoutParams(-1, 3))
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(36, 24, 14))
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             overScrollMode = View.OVER_SCROLL_NEVER
             isFocusable = true
@@ -158,13 +158,13 @@ class WebAppActivity : ComponentActivity() {
             textSize = 20f
             gravity = android.view.Gravity.CENTER
             setTextColor(Color.rgb(226, 189, 112))
-            setBackgroundColor(Color.BLACK)
-            visibility = View.VISIBLE
+            setBackgroundColor(Color.rgb(36, 24, 14))
+            visibility = View.GONE
             isClickable = true
             isFocusable = true
         }
         val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(36, 24, 14))
             addView(root, FrameLayout.LayoutParams(-1, -1))
             addView(gateOverlay, FrameLayout.LayoutParams(-1, -1))
         }
@@ -212,25 +212,11 @@ class WebAppActivity : ComponentActivity() {
     }
 
     private fun runUpdateGateThenLoad() {
-        if (gameLoaded) {
-            processQueuedAfterGate()
-            return
-        }
-        if (::gateOverlay.isInitialized) gateOverlay.visibility = View.VISIBLE
-        // Bounded wait: a slow/offline update check must not hang the
-        // opening forever. After the fallback the game may load, but a
-        // late prompt still stays modal and pairing/sync stay queued
-        // behind it until the player decides.
-        val fallback = Runnable {
-            if (!gameLoaded) loadPendingGame()
-        }
-        gateLoadFallback = fallback
-        gateOverlay.postDelayed(fallback, 8_000)
-        AppUpdater.checkOnLaunch(this) {
-            gateOverlay.removeCallbacks(fallback)
-            loadPendingGame()
-            processQueuedAfterGate()
-        }
+        // Cache/Chronicle first: load immediately, update check hidden in
+        // parallel. Only a real decision prompt becomes modal; no black
+        // checking screen and no serial network wait before the game.
+        loadPendingGame()
+        AppUpdater.checkOnLaunch(this) { processQueuedAfterGate() }
     }
 
     private fun loadPendingGame() {

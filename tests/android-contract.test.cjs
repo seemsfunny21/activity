@@ -94,7 +94,7 @@ const zWidget = read(zBase + 'ZeldaWidget.kt');
 const settings = read('android/settings.gradle.kts');
 
 check('zelda is a separate module beside activity', settings.includes('include(":app")') && settings.includes('include(":zelda")'));
-check('zelda package label version upgrade over 4.4', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 36') && zGradle.includes('versionName = "4.5"') && zManifest.includes('android:label="Ζelda"'));
+check('zelda package label version upgrade over 4.5', zGradle.includes('applicationId = "gr.seemsfunny.zelda"') && zGradle.includes('versionCode = 37') && zGradle.includes('versionName = "4.6"') && zManifest.includes('android:label="Ζelda"'));
 check('zelda release non-debuggable v1 v2 signing', zGradle.includes('isDebuggable = false') && zGradle.includes('enableV1Signing = true') && zGradle.includes('enableV2Signing = true'));
 check('activity version stays 2.5 code 25', gradle.includes('versionCode = 25') && gradle.includes('versionName = "2.5"'));
 const activityManifest = read('android/app/src/activity/AndroidManifest.xml');
@@ -123,7 +123,8 @@ check('zelda prompt gate single decision states', ['GateState','CHECKING','PROMP
 check('zelda update prompt non-cancelable decision', zUpdater.includes('.setCancelable(false)') && zUpdater.includes('setCanceledOnTouchOutside(false)') && zUpdater.includes('gateState = GateState.PROMPT'));
 check('zelda allow-from-source stays until return decision', zUpdater.includes('gateState = GateState.EXTERNAL_PERMISSION') && zUpdater.includes('ACTION_MANAGE_UNKNOWN_APP_SOURCES') && zUpdater.includes('showInstallPermissionPrompt') && zUpdater.includes('Allow from this source') && zUpdater.includes('Άνοιγμα άδειας'));
 check('zelda installer return resolves gate once', zUpdater.includes('GateState.INSTALLER ->') && zUpdater.includes('clearPending(activity)') && zUpdater.includes('resolveGate()'));
-check('zelda chronicle loads after health then update decision', zWeb.includes('Health decision first, then the update decision') && zWeb.includes('runUpdateGateThenLoad()') && zWeb.includes('gateOverlay') && zWeb.includes('AppUpdater.checkOnLaunch(this) {'));
+check('zelda chronicle loads first update hidden parallel', zWeb.includes('Cache/Chronicle first') && zWeb.includes('loadPendingGame()') && zWeb.includes('visibility = View.GONE') && zWeb.includes('AppUpdater.checkOnLaunch(this) { processQueuedAfterGate() }'));
+check('zelda installer pending resumed retry hidden download', zUpdater.includes('Lifecycle.State.RESUMED') && zUpdater.includes('putBoolean(PENDING, true)') && !zUpdater.includes('Λήψη και έλεγχος της νέας έκδοσης'));
 check('zelda pairing intent queued behind prompt gate', zWeb.includes('pendingPairingIntent = pairing') && zWeb.includes('pendingPairingIntent = queued') && zWeb.includes('processQueuedAfterGate'));
 check('zelda sync health notification queue behind gate', zWeb.includes('pendingSyncAfterGate = true') && zWeb.includes('pendingHealthRequest = true') && zWeb.includes('notificationPromptActive = true') && zWeb.includes('promptGateActive() || !gameLoaded'));
 check('zelda resume external decision handled alone', (() => { const seg = zWeb.split('override fun onResume()')[1].split('private fun showLoadError')[0]; return seg.indexOf('AppUpdater.onHostResume(this)') < seg.indexOf('AppUpdater.checkOnLaunch(this)') && seg.includes('externalHandled || promptGateActive()'); })());
